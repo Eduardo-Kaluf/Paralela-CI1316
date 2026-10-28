@@ -3,6 +3,12 @@
 
 % Packages
 \usepackage{amsmath}
+\usepackage[brazilian]{babel}
+\usepackage{listings}
+\renewcommand{\lstlistingname}{Código}
+\lstset{language=C, basicstyle=\ttfamily\small, numbers=left,
+    numberstyle=\tiny, frame=single, breaklines=true,
+    columns=fullflexible, keepspaces=true}
 
 \title{Trabalho Prático - OpenMP e MPI}
 \author{SERGIO SIVONEI DE SANT'ANA FILHO GRR20242337\\EDUARDO KALUF GRR20241770}
@@ -12,5 +18,75 @@
 \begin{document}
 
 
+    \section{Algoritmo e Paralelização}
+
+    O algoritmo LCS sequencial utilizado é apresentado no Código~\ref{lst:lcs-seq} a seguir:
+
+    \begin{lstlisting}[caption={Algoritmo LCS sequencial.}, label={lst:lcs-seq}]
+    int LCS(mtype ** scoreMatrix, int sizeA, int sizeB, char * seqA, char *seqB) {
+        int i, j;
+        for (i = 1; i < sizeB + 1; i++) {
+            for (j = 1; j < sizeA + 1; j++) {
+                if (seqA[j - 1] == seqB[i - 1]) {
+                    scoreMatrix[i][j] = scoreMatrix[i - 1][j - 1] + 1;
+                } else {
+                    scoreMatrix[i][j] = max(scoreMatrix[i-1][j], scoreMatrix[i][j-1]);
+                }
+            }
+        }
+        return scoreMatrix[sizeB][sizeA];
+    }
+    \end{lstlisting}
+
+    O \textit{kernel} do algoritmo está na decisão de como calcular o
+    \textit{score} de cada célula da matriz, mostrada neste Código: ~\ref{lst:lcs-kernel}.
+
+    \begin{lstlisting}[caption={Núcleo do algoritmo LCS.}, label={lst:lcs-kernel}]
+    if (seqA[j - 1] == seqB[i - 1]) {
+        scoreMatrix[i][j] = scoreMatrix[i - 1][j - 1] + 1;
+    } else {
+        scoreMatrix[i][j] = max(scoreMatrix[i-1][j], scoreMatrix[i][j-1]);
+    }
+    \end{lstlisting}
+
+    Sendo $A$ e $B$ as sequências e $F$ a matriz de \textit{scores}, o núcleo
+    implementa a recorrência da Equação~\ref{eq:lcs}:
+
+    \begin{equation}
+        F[i,j] =
+        \begin{cases}
+        0, & \text{se } i = 0 \text{ ou } j = 0, \\
+        F[i-1,\,j-1] + 1, & \text{se } A_j = B_i, \\
+        \max\left(F[i-1,\,j],\; F[i,\,j-1]\right), & \text{caso contrário.}
+        \end{cases}
+        \label{eq:lcs}
+    \end{equation}
+
+    Quando os caracteres $A_j$ e $B_i$ são iguais, a LCS dos prefixos
+    $A_{1..j}$ e $B_{1..i}$ estende em uma unidade a LCS dos prefixos
+    $A_{1..j-1}$ e $B_{1..i-1}$.
+    Quando são diferentes, ao menos um dos dois
+    caracteres não pertence à LCS. Sendo assim, o resultado é o maior entre o
+    obtido descartando $B_i$ (vizinho de cima, $F[i-1,j]$) e o obtido
+    descartando $A_j$ (vizinho da esquerda, $F[i,j-1]$).
+
+    É exatamente essa regra que gera a dependência de dados do algoritmo. Cada
+    célula depende de seus vizinhos de cima, da esquerda e da diagonal superior
+    esquerda. Por isso, é nela que devemos focar para realizar a paralelização,
+    já que apenas posições sem dependência, como as que estão em uma mesma
+    antidiagonal neste caso, podem ser calculadas de maneira simultanea.
+
+    \subsection{Estratégia de paralelização}
+
+    % explicar que algoritmo send wave fron
+    % justificar cache
+    % explicar como utilizamos OpenMP e MPI em conjunto
+    % justificar overhead de sincronização
+    % justificar a maneira de guardar a matriz
+
+    \section{Metodologia e Resultados} % pontos 3 - 7
+
+
+    \section{Análise e comparação} % pontos 8 e 9
 
 \end{document}
