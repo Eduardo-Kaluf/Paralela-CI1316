@@ -23,7 +23,7 @@
     O algoritmo LCS sequencial utilizado é apresentado no Código~\ref{lst:lcs-seq} a seguir:
 
     \begin{lstlisting}[caption={Algoritmo LCS sequencial.}, label={lst:lcs-seq}]
-    int LCS(mtype ** scoreMatrix, int sizeA, int sizeB, char * seqA, char *seqB) {
+    int LCS(mtype **scoreMatrix, int sizeA, int sizeB, char *seqA, char *seqB) {
         int i, j;
         for (i = 1; i < sizeB + 1; i++) {
             for (j = 1; j < sizeA + 1; j++) {
@@ -88,5 +88,9 @@
 
 
     \section{Análise e comparação} % pontos 8 e 9
+
+
+    Ref
+    https://sol.sbc.org.br/index.php/sscad/article/view/14997
 
 \end{document}

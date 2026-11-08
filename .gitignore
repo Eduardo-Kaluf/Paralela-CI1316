@@ -57,3 +57,11 @@ dkms.conf
 *.dwo
 
 .idea
+main
+sequentialBase
+naiveParallel
+naiveMpi
+parallelMpi
+tests/data/
+tests/plots/
+tests/results_*.csv
