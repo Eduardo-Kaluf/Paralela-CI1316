@@ -30,10 +30,10 @@ def load_csv(path, casts):
 
 def load_sequential_baseline(results_dir):
     rows = load_csv(results_dir / "results_sequentialBase.csv",
-                     {"size": int, "score": int, "timeNs": int})
+                     {"size": int, "score": int, "time": float})
     if not rows:
         return None
-    return {r["size"]: r["timeNs"] / 1e9 for r in rows}
+    return {r["size"]: r["time"] for r in rows}
 
 
 def plot_omp_only_variant(rows, seq_baseline, out_dir, prefix, label, threads_caption):
@@ -212,6 +212,27 @@ def plot_comparison(datasets, out_dir):
     plt.close(fig)
 
 
+def plot_sequential_fraction(datasets, out_dir):
+    """datasets: list of (label, {size: seqPercent}), measured at each
+    variant's most-parallel configuration (max threads/ranks)."""
+    sizes = sorted(set().union(*(d.keys() for _, d in datasets)))
+
+    fig, ax = plt.subplots(figsize=(8, 5.5))
+    for i, (label, percents) in enumerate(datasets):
+        xs = [s for s in sizes if s in percents]
+        ys = [percents[s] for s in xs]
+        ax.plot(xs, ys, marker="o", linewidth=2, color=PALETTE[i % len(PALETTE)], label=label)
+    ax.set_xlabel("Input size (characters)")
+    ax.set_ylabel("Sequential (non-parallelizable) time, % of total")
+    ax.set_ylim(bottom=0)
+    ax.set_title("Fraction of time spent outside the parallel region\n(file I/O and setup - Amdahl's law fs)")
+    ax.grid(True, linewidth=0.5, alpha=0.4)
+    ax.legend(frameon=False)
+    fig.tight_layout()
+    fig.savefig(out_dir / "sequential_fraction.png", dpi=150)
+    plt.close(fig)
+
+
 def main():
     script_dir = Path(__file__).resolve().parent
     results_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else script_dir
@@ -223,7 +244,10 @@ def main():
     if seq_baseline:
         comparison.append(("sequentialBase", seq_baseline))
 
-    omp_only_schema = {"threads": int, "size": int, "score": int, "time": float}
+    seq_fraction = []
+
+    omp_only_schema = {"threads": int, "size": int, "score": int, "time": float,
+                        "seqTime": float, "seqPercent": float}
 
     naive_rows = load_csv(results_dir / "results_naiveParallel.csv", omp_only_schema)
     if naive_rows:
@@ -233,21 +257,28 @@ def main():
         for r in naive_rows:
             best[r["size"]] = min(best.get(r["size"], float("inf")), r["time"])
         comparison.append(("naiveParallel (best threads)", best))
+        max_threads = max(r["threads"] for r in naive_rows)
+        seq_fraction.append(("naiveParallel", {r["size"]: r["seqPercent"] for r in naive_rows if r["threads"] == max_threads}))
     else:
         print("Skipping naiveParallel: results_naiveParallel.csv not found")
 
-    naive_mpi_rows = load_csv(results_dir / "results_naiveMpi.csv",
-                               {"ranks": int, "size": int, "score": int, "time": float})
+    naive_mpi_schema = {"ranks": int, "size": int, "score": int, "time": float,
+                         "seqTime": float, "seqPercent": float}
+
+    naive_mpi_rows = load_csv(results_dir / "results_naiveMpi.csv", naive_mpi_schema)
     if naive_mpi_rows:
         plot_naive_mpi(naive_mpi_rows, seq_baseline, out_dir)
         best = {}
         for r in naive_mpi_rows:
             best[r["size"]] = min(best.get(r["size"], float("inf")), r["time"])
         comparison.append(("naiveMpi (best ranks)", best))
+        max_ranks = max(r["ranks"] for r in naive_mpi_rows)
+        seq_fraction.append(("naiveMpi", {r["size"]: r["seqPercent"] for r in naive_mpi_rows if r["ranks"] == max_ranks}))
     else:
         print("Skipping naiveMpi: results_naiveMpi.csv not found")
 
-    mpi_schema = {"ranks": int, "threads": int, "size": int, "score": int, "time": float}
+    mpi_schema = {"ranks": int, "threads": int, "size": int, "score": int, "time": float,
+                  "seqTime": float, "seqPercent": float}
 
     parallel_mpi_rows = load_csv(results_dir / "results_parallelMpi.csv", mpi_schema)
     if parallel_mpi_rows:
@@ -256,6 +287,10 @@ def main():
         for r in parallel_mpi_rows:
             best[r["size"]] = min(best.get(r["size"], float("inf")), r["time"])
         comparison.append(("parallelMpi (best ranks/threads)", best))
+        max_ranks = max(r["ranks"] for r in parallel_mpi_rows)
+        max_threads = max(r["threads"] for r in parallel_mpi_rows)
+        seq_fraction.append(("parallelMpi", {r["size"]: r["seqPercent"] for r in parallel_mpi_rows
+                                              if r["ranks"] == max_ranks and r["threads"] == max_threads}))
     else:
         print("Skipping parallelMpi: results_parallelMpi.csv not found")
 
@@ -263,6 +298,11 @@ def main():
         plot_comparison(comparison, out_dir)
     else:
         print("Skipping comparison_best_time.png: fewer than 2 datasets available")
+
+    if seq_fraction:
+        plot_sequential_fraction(seq_fraction, out_dir)
+    else:
+        print("Skipping sequential_fraction.png: no seqPercent data available")
 
     print(f"Wrote plots to {out_dir}")
 

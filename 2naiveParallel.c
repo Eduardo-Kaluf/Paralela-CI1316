@@ -32,6 +32,8 @@ int parallelLCS(mtype **scoreMatrix, int numColumns, int numRows, char *seqA, ch
 }
 
 int main(int argc, char **argv) {
+	const double totalStart = omp_get_wtime();
+
 	//read both sequences
 	char *seqA = read_seq(argv[1]);
 	char *seqB = read_seq(argv[2]);
@@ -47,13 +49,18 @@ int main(int argc, char **argv) {
 	//run function
 	const double start = omp_get_wtime();
 	const mtype parallelScore = parallelLCS(parallelScoreMatrix, sizeA, sizeB, seqA, seqB);
-	const double time = omp_get_wtime() - start;
+	const double parallelTime = omp_get_wtime() - start;
 
 	freeScoreMatrix(parallelScoreMatrix, sizeB);
 
+	const double totalTime = omp_get_wtime() - totalStart;
+	const double seqTime = totalTime - parallelTime;
+
 	//print score and timings
 	printf("ParScore: %d\n", parallelScore);
-	printf("ParTime: %f\n", time);
+	printf("ParTime: %f\n", parallelTime);
+	printf("SeqTime: %f\n", seqTime);
+	printf("SeqPercent: %f\n", (seqTime / totalTime) * 100.0);
 
 	return EXIT_SUCCESS;
 }

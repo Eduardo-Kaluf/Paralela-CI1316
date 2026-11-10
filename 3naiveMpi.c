@@ -94,6 +94,8 @@ int parallelMpi(int numColumns, int numRows, int clusterColumns, int clusterRows
 int main(int argc, char **argv) {
 	MPI_Init(&argc, &argv);
 
+	const double totalStart = MPI_Wtime();
+
 	int mpiRank, mpiSize;
 	MPI_Comm_rank(MPI_COMM_WORLD, &mpiRank);
 	MPI_Comm_size(MPI_COMM_WORLD, &mpiSize);
@@ -117,16 +119,21 @@ int main(int argc, char **argv) {
 
 	const double start = MPI_Wtime();
 	const int score = parallelMpi(sizeA, sizeB, clusterColumns, clusterRows, seqA, seqB, mpiRank);
-	const double time = MPI_Wtime() - start;
+	const double parallelTime = MPI_Wtime() - start;
+
+	free(seqA);
+	free(seqB);
+
+	const double totalTime = MPI_Wtime() - totalStart;
+	const double seqTime = totalTime - parallelTime;
 
 	// only the bottom-right cluster holds the final score
 	if (score != -1) {
 		printf("Score: %d\n", score);
-		printf("Time: %f\n", time);
+		printf("Time: %f\n", parallelTime);
+		printf("SeqTime: %f\n", seqTime);
+		printf("SeqPercent: %f\n", (seqTime / totalTime) * 100.0);
 	}
-
-	free(seqA);
-	free(seqB);
 
 	MPI_Finalize();
 
