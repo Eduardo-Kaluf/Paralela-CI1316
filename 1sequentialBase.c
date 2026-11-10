@@ -26,7 +26,6 @@ int main(int argc, char **argv) {
 	//read both sequences
 	char *seqA = read_seq(argv[1]);
 	char *seqB = read_seq(argv[2]);
-
 	//find out sizes
 	const int sizeA = strlen(seqA);
 	const int sizeB = strlen(seqB);
