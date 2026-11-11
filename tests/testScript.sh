@@ -8,16 +8,13 @@ DATA_DIR="$SCRIPT_DIR/data"
 PLOTS_DIR="$SCRIPT_DIR/plots"
 TABLES_DIR="$SCRIPT_DIR/tables"
 
-SIZES=(200 500 1000)
-THREADS=(1 2 4 8 16)
-RANKS=(1 2 4 8 16)
+SIZES=(200 500 1000 5000)
+THREADS=(1 2 4 8)
 
-# parallelMpi's grid is ranks x threads; keep ranks capped at 4 here so the
-# worst-case combination (4 ranks x 16 threads = 64-way oversubscription)
-# stays survivable. naiveMpi has no OMP layer, so its
-# own RANKS sweep above can safely go all the way to 16.
+HOSTFILE="$PROJECT_DIR/hostfile"
+RANKS=(1 2 4)
 PMPI_RANKS=(1 2 4)
-REPS=20
+REPS=1
 
 # Each OpenMP thread stack defaults to 8MB; the naive kernel spawns one thread
 # per row, so cap the stack size to keep memory sane at the larger sizes.
@@ -131,7 +128,7 @@ for ranks in "${RANKS[@]}"; do
 	read -r gridRows gridCols <<< "$(grid_for "$ranks")"
 	for size in "${SIZES[@]}"; do
 		read -r score timeMean timeStd seqMean seqStd pctMean pctStd <<< "$(run_and_stats Score Time SeqTime SeqPercent \
-			mpirun -np "$ranks" --oversubscribe "$PROJECT_DIR/naiveMpi" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in" "$gridRows" "$gridCols")"
+			mpirun --hostfile "$HOSTFILE" -np "$ranks" "$PROJECT_DIR/naiveMpi" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in" "$gridRows" "$gridCols")"
 		echo "$ranks,$size,$REPS,$score,$timeMean,$timeStd,$seqMean,$seqStd,$pctMean,$pctStd" >> "$SCRIPT_DIR/results_naiveMpi.csv"
 		echo "ranks=$ranks size=$size time=${timeMean}s(+/-${timeStd}) seqPercent=${pctMean}%"
 	done
@@ -145,7 +142,7 @@ for ranks in "${PMPI_RANKS[@]}"; do
 		export OMP_NUM_THREADS="$numThreads"
 		for size in "${SIZES[@]}"; do
 			read -r score timeMean timeStd seqMean seqStd pctMean pctStd <<< "$(run_and_stats Score Time SeqTime SeqPercent \
-				mpirun -np "$ranks" --oversubscribe -x OMP_NUM_THREADS "$PROJECT_DIR/parallelMpi" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in" "$gridRows" "$gridCols")"
+				mpirun --hostfile "$HOSTFILE" -np "$ranks" -x OMP_NUM_THREADS -x OMP_STACKSIZE "$PROJECT_DIR/parallelMpi" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in" "$gridRows" "$gridCols")"
 			echo "$ranks,$numThreads,$size,$REPS,$score,$timeMean,$timeStd,$seqMean,$seqStd,$pctMean,$pctStd" >> "$SCRIPT_DIR/results_parallelMpi.csv"
 			echo "ranks=$ranks threads=$numThreads size=$size time=${timeMean}s(+/-${timeStd}) seqPercent=${pctMean}%"
 		done
@@ -155,3 +152,4 @@ unset OMP_NUM_THREADS
 
 python3 "$SCRIPT_DIR/generateTables.py" "$SCRIPT_DIR" "$PLOTS_DIR"
 python3 "$SCRIPT_DIR/analyzeScalability.py" "$SCRIPT_DIR" "$TABLES_DIR"
+

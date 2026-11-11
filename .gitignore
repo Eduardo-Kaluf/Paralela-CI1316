@@ -65,5 +65,4 @@ parallelMpi
 tests/data/
 tests/plots/
 tests/tables/
-tests/results_*.csv
 tests/__pycache__/
