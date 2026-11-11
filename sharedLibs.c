@@ -114,3 +114,14 @@ void pickClusterGrid(int argc, char **argv, int mpiRank, int *clusterRows, int *
     *clusterRows = atoi(argv[3]);
     *clusterColumns = atoi(argv[4]);
 }
+
+void printRankInfo(int mpiRank, int mpiSize) {
+    char hostname[MPI_MAX_PROCESSOR_NAME];
+    int hostnameLen = 0;
+
+    MPI_Get_processor_name(hostname, &hostnameLen);
+
+    printf("Rank %d of %d running on %s\n", mpiRank, mpiSize, hostname);
+
+    fflush(stdout);
+}

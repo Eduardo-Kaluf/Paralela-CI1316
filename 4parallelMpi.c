@@ -82,11 +82,14 @@ int parallelMpi(int numColumns, int numRows, int clusterColumns, int clusterRows
 	int const iCluster = mpiRank / clusterColumns;
 	int const jCluster = mpiRank % clusterColumns;
 
-	int const chunkColumns = numColumns / clusterColumns;
-	int const chunkRows = numRows / clusterRows;
+	// Não podemos usar somente a divisão direta (numColumns / clusterColumns) pois dá errado se sobrar resto
+	int const baseChunkColumns = numColumns / clusterColumns;
+	int const baseChunkRows = numRows / clusterRows;
+	int const chunkColumns = (jCluster == clusterColumns - 1) ? (numColumns - baseChunkColumns * (clusterColumns - 1)) : baseChunkColumns;
+	int const chunkRows = (iCluster == clusterRows - 1) ? (numRows - baseChunkRows * (clusterRows - 1)) : baseChunkRows;
 
-	char *currentA = seqA + jCluster *chunkColumns;
-	char *currentB = seqB + iCluster *chunkRows;
+	char *currentA = seqA + jCluster * baseChunkColumns;
+	char *currentB = seqB + iCluster * baseChunkRows;
 
 	mtype **MP = allocateScoreMatrix(chunkColumns, chunkRows);
 
@@ -139,6 +142,8 @@ int main(int argc, char **argv) {
 	int mpiRank, mpiSize;
 	MPI_Comm_rank(MPI_COMM_WORLD, &mpiRank);
 	MPI_Comm_size(MPI_COMM_WORLD, &mpiSize);
+
+	printRankInfo(mpiRank, mpiSize);
 
 	//read both sequences
 	char *seqA = read_seq(argv[1]);

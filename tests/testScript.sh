@@ -8,13 +8,13 @@ DATA_DIR="$SCRIPT_DIR/data"
 PLOTS_DIR="$SCRIPT_DIR/plots"
 TABLES_DIR="$SCRIPT_DIR/tables"
 
-SIZES=(200 500 1000 5000)
-THREADS=(1 2 4 8)
+SIZES=(5000 10000 20000 40000 60000 80000)
+THREADS=(1 2 4 8 16)
 
 HOSTFILE="$PROJECT_DIR/hostfile"
 RANKS=(1 2 4)
 PMPI_RANKS=(1 2 4)
-REPS=1
+REPS=30
 
 # Each OpenMP thread stack defaults to 8MB; the naive kernel spawns one thread
 # per row, so cap the stack size to keep memory sane at the larger sizes.
@@ -114,7 +114,7 @@ echo "threads,size,reps,score,time,time_std,seqTime,seqTime_std,seqPercent,seqPe
 for numThreads in "${THREADS[@]}"; do
 	export OMP_NUM_THREADS="$numThreads"
 	for size in "${SIZES[@]}"; do
-		read -r score timeMean timeStd seqMean seqStd pctMean pctStd <<< "$(run_and_stats ParScore ParTime SeqTime SeqPercent \
+		read -r score timeMean timeStd seqMean seqStd pctMean pctStd <<< "$(run_and_stats Score ParTime SeqTime SeqPercent \
 			"$PROJECT_DIR/naiveParallel" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in")"
 		echo "$numThreads,$size,$REPS,$score,$timeMean,$timeStd,$seqMean,$seqStd,$pctMean,$pctStd" >> "$SCRIPT_DIR/results_naiveParallel.csv"
 		echo "threads=$numThreads size=$size time=${timeMean}s(+/-${timeStd}) seqPercent=${pctMean}%"

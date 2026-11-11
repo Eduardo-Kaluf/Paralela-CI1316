@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
 	mtype score = LCS(scoreMatrix, sizeA, sizeB, seqA, seqB);
 
 	//print score
-	printf("\nScore: %d\n", score);
+	printf("Score: %d\n", score);
 
 	//free score matrix
 	freeScoreMatrix(scoreMatrix, sizeB);

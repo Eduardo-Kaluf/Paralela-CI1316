@@ -19,4 +19,6 @@ void printMatrix(char * seqA, char * seqB, mtype ** scoreMatrix, int sizeA, int 
 
 void pickClusterGrid(int argc, char **argv, int mpiRank, int *clusterRows, int *clusterColumns);
 
+void printRankInfo(int mpiRank, int mpiSize);
+
 #endif //SHAREDLIBS_H

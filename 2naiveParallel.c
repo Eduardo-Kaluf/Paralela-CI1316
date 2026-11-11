@@ -57,7 +57,7 @@ int main(int argc, char **argv) {
 	const double seqTime = totalTime - parallelTime;
 
 	//print score and timings
-	printf("ParScore: %d\n", parallelScore);
+	printf("Score: %d\n", parallelScore);
 	printf("ParTime: %f\n", parallelTime);
 	printf("SeqTime: %f\n", seqTime);
 	printf("SeqPercent: %f\n", (seqTime / totalTime) * 100.0);
