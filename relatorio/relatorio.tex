@@ -78,17 +78,62 @@
 
     \subsection{Estratégia de paralelização}
 
+    Ao decorrer do trabalho foram testados três diferentes maneiras de palarelizar o algoritmo LCS, uma focando apenas no OpenMP, uma apenas no MPI e uma combinando as duas ferramentas
+    ao mesmo tempo com abordagens diferentes.
+
+    A primeira delas foi a "naiveParallel", esta abordagem focou em utilizar apenas o OpenMP, porém de maneira simples e ingênua. Nela, uma thread é responsável por computar cada uma das linhas da matriz, elas utilizam seu próprio ID com um comando de decisão a fim de saber quando
+    elas podem e devem começar a computar.
+    Essa estratégia é péssimo por conta de vários motivos, sendo os mais evidentes que a quantidade de threads necessárias para conseguir uma paralelização ótima é muito alta em relação a N, além disso as threads passam muito tempo sem realmente fazer algo, tendo uma grande taxa de ineficiência. Fora isso, o overhead da ferramenta e das estruturas de decisão pioram o tempo do algoritmo consideravelmente.
+
+    A segunda implementação "naiveMpi" consistiu em utilizar o MPI de modo semelhante a estratégia vitoriosa, separando a matriz toda em diversos tiles e deixando cada nó computar um deles individualmente, para isso funcionar a tanto a última linha quanto a última coluna devem ser passadas para os nós seguintes (direita e baixo). 
+    Porém as mensagens eram enviadas com uma granularidade muito baixa, no caso, uma mensagem era enviada para cada última célula da matriz e não para o vetor como um todo, isso claro, causa overhead na computaçao e torna lenta por conta da troca desnecessária de mensagens.
+
+    A implementação vitoriosa "parallelMpi" consistiu em utilizar a implementação "naiveMpi" porém mandando um vetor da linha e da coluna por completo, esperar um pouco para todas as computações terminarem e envia-las de uma vez acaba compensando muito mais do que a intensa troca de mensagens. Para o OpenMP a estratégia foi utilizar o mecanismo de tiles internamente, ou seja, uma task principal despacha tarefas que são pequenas computações sequenciais de uma das partes da matriz. Dessa forma temos uma subdivisão maior de tiles entre processos e uma subdvisão interna em cada um deles em pequenos tiles que as threads são responsávei por computar.
+    A matriz como um todo pode ser reconstruida ao final da computação com algumas trocas de mensagem entre os programas, isso não foi feito pois o foco era analisar o tempo e custo do algoritmo em si.
+
+    \subsection{Metodologia}
+
+    Os experimentos foram rodados nas máquinas dos laboratórios da UFPR (h11, h13, h15, h16), cada uma das combinações do número de ranks do MPI e número de threads do OpenMP foram testadas 30 vezes e realizados os calculos de suas medias e desvio padrão para utilizar como parâmetros da análise experimental.
+    Em seguida estão listados dados importantes para a realização do experimento:
+
+    \begin{itemize}
+        \item[Flags de Compilação] -O3 -Wall -Wextra -std=c99 -fopenmp
+        \item[Compilador] gcc (Debian 14.2.0-19) 14.2.0
+        \item[Overclock Dinâmico] Ligado (cat /sys/devices/system/cpu/intel_pstate/no_turbo)
+        \item[Modo desempenho] todos em powersave (cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor)
+        \item[Isolamento dos núcleos] Testes foram rodados de madrugada e foi verificado se não haviam outros processos pesados rodando no sistema
+        \item[Versão do SO] trixie DEBIAN_VERSION_FULL=13.0
+        \item[Kernel] Linux h11 6.12.107+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.107-1 (2026-08-29) x86_64 GNU/Linux
+        \item[Processador] Intel(R) Core(TM) i5-7500 CPU @ 3.40GHz
+    \end{itemize}
+
     % explicar que algoritmo send wave fron
     % justificar cache
     % explicar como utilizamos OpenMP e MPI em conjunto
     % justificar overhead de sincronização
     % justificar a maneira de guardar a matriz
+    % justificar tamanho do tile
+    % comentar sobre outros algoritmos
 
-    \section{Metodologia e Resultados} % pontos 3 - 7
+    \section{Resultados} % pontos 3 - 7
 
+    \subsection{Porcentagem Sequencial e Speedup Teórico}
+
+    O tempo puramente sequencial do algoritmo foi medido levando em conta os passos de incialização e preparação até de fato a chamada do algoritmo acontecer, a partir deste momento é o que foi considerado como paralelo, afinal de contas esse algoritmo é internamente extremamente paralelizável.
+
+    % TODO adicionar o tempo de execução puramente sequencial aqui
+
+    Com esses dados em mão é possível aplicar a Lei de Amdahl:
+
+    % TODO adicionar a tabela e verificar como conseguir um tempo paralelizavel estático para aumentar a tabela ao infinito
+
+    \subsection{SpeedUp e Eficiência}
+
+    A seguir está a tabela com os resultados de speedup e eficiência dos testes, tanto para o algoritmo vitorioso quanto para o sequencial.
+
+    %  TODO adicionar tabela e explicar o porque o número utilizado de threads (Cores e multithreading), de ranks e tamanho de entradas
 
     \section{Análise e comparação} % pontos 8 e 9
-
 
     Ref
     https://sol.sbc.org.br/index.php/sscad/article/view/14997
