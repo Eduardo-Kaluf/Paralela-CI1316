@@ -12,8 +12,9 @@ SIZES=(50 500 5000 10000 20000 40000 50000)
 THREADS=(1 2 4 8 16)
 
 HOSTFILE="$PROJECT_DIR/hostfile"
-RANKS=(1 2 4)
-PMPI_RANKS=(1 2 4)
+RANKS=(1 4)
+PMPI_RANKS=(1 4)
+MPI_BIND=(--bind-to none)
 REPS=30
 
 # Each OpenMP thread stack defaults to 8MB; the naive kernel spawns one thread
@@ -71,85 +72,70 @@ stats() {
 	'
 }
 
-# Runs "$@" REPS times and extracts four named fields from its output, printing
-# "score timeMean timeStd seqTimeMean seqTimeStd seqPercentMean seqPercentStd".
 run_and_stats() {
-	local score_field="$1" time_field="$2" seqtime_field="$3" seqpct_field="$4"
-	shift 4
-	local times=() seqtimes=() seqpcts=() score="" output=""
+	local score_field="$1" time_field="$2" seqtime_field="$3" seqpct_field="$4" total_field="$5"
+	shift 5
+	local times=() seqtimes=() seqpcts=() totals=() score="" output=""
 	for _ in $(seq 1 "$REPS"); do
 		output="$("$@")"
 		score=$(parse_field "$output" "$score_field")
 		times+=("$(parse_field "$output" "$time_field")")
 		seqtimes+=("$(parse_field "$output" "$seqtime_field")")
 		seqpcts+=("$(parse_field "$output" "$seqpct_field")")
+		totals+=("$(parse_field "$output" "$total_field")")
 	done
 	read -r timeMean timeStd <<< "$(printf '%s\n' "${times[@]}" | stats)"
 	read -r seqMean seqStd <<< "$(printf '%s\n' "${seqtimes[@]}" | stats)"
 	read -r pctMean pctStd <<< "$(printf '%s\n' "${seqpcts[@]}" | stats)"
-	echo "$score $timeMean $timeStd $seqMean $seqStd $pctMean $pctStd"
+	read -r totMean totStd <<< "$(printf '%s\n' "${totals[@]}" | stats)"
+	echo "$score $timeMean $timeStd $seqMean $seqStd $pctMean $pctStd $totMean $totStd"
 }
 
 echo "=== sequentialBase (${REPS}x per size) ==="
-echo "size,reps,score,time,time_std" > "$SCRIPT_DIR/results_sequentialBase.csv"
+echo "size,reps,score,time,time_std,seqTime,seqTime_std,seqPercent,seqPercent_std,total,total_std" > "$SCRIPT_DIR/results_sequentialBase.csv"
 for size in "${SIZES[@]}"; do
-	timesNs=()
-	score=""
-	for _ in $(seq 1 "$REPS"); do
-		startNs=$(date +%s%N)
-		output="$("$PROJECT_DIR/sequentialBase" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in")"
-		endNs=$(date +%s%N)
-		score=$(parse_field "$output" "Score")
-		timesNs+=("$((endNs - startNs))")
-	done
-	read -r meanNs stdNs <<< "$(printf '%s\n' "${timesNs[@]}" | stats)"
-	timeMean=$(awk -v n="$meanNs" 'BEGIN{printf "%.9f", n/1e9}')
-	timeStd=$(awk -v n="$stdNs" 'BEGIN{printf "%.9f", n/1e9}')
-	echo "$size,$REPS,$score,$timeMean,$timeStd" >> "$SCRIPT_DIR/results_sequentialBase.csv"
-	echo "size=$size score=$score time=${timeMean}s (+/-${timeStd}s)"
+	read -r score timeMean timeStd seqMean seqStd pctMean pctStd totMean totStd <<< "$(run_and_stats Score ParTime SeqTime SeqPercent TotalTime \
+		"$PROJECT_DIR/sequentialBase" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in")"
+	echo "$size,$REPS,$score,$timeMean,$timeStd,$seqMean,$seqStd,$pctMean,$pctStd,$totMean,$totStd" >> "$SCRIPT_DIR/results_sequentialBase.csv"
+	echo "size=$size score=$score total=${totMean}s(+/-${totStd}) seqPercent=${pctMean}%"
 done
 
-#echo "=== naiveParallel (${REPS}x per config) ==="
-#echo "threads,size,reps,score,time,time_std,seqTime,seqTime_std,seqPercent,seqPercent_std" > "$SCRIPT_DIR/results_naiveParallel.csv"
-#for numThreads in "${THREADS[@]}"; do
-#	export OMP_NUM_THREADS="$numThreads"
-#	for size in "${SIZES[@]}"; do
-#		read -r score timeMean timeStd seqMean seqStd pctMean pctStd <<< "$(run_and_stats Score ParTime SeqTime SeqPercent \
-#			"$PROJECT_DIR/naiveParallel" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in")"
-#		echo "$numThreads,$size,$REPS,$score,$timeMean,$timeStd,$seqMean,$seqStd,$pctMean,$pctStd" >> "$SCRIPT_DIR/results_naiveParallel.csv"
-#		echo "threads=$numThreads size=$size time=${timeMean}s(+/-${timeStd}) seqPercent=${pctMean}%"
-#	done
-#done
-#unset OMP_NUM_THREADS
-#
-#echo "=== naiveMpi (${REPS}x per config) ==="
-#echo "ranks,size,reps,score,time,time_std,seqTime,seqTime_std,seqPercent,seqPercent_std" > "$SCRIPT_DIR/results_naiveMpi.csv"
-#for ranks in "${RANKS[@]}"; do
-#	read -r gridRows gridCols <<< "$(grid_for "$ranks")"
-#	for size in "${SIZES[@]}"; do
-#		read -r score timeMean timeStd seqMean seqStd pctMean pctStd <<< "$(run_and_stats Score Time SeqTime SeqPercent \
-#			mpirun --hostfile "$HOSTFILE" -np "$ranks" "$PROJECT_DIR/naiveMpi" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in" "$gridRows" "$gridCols")"
-#		echo "$ranks,$size,$REPS,$score,$timeMean,$timeStd,$seqMean,$seqStd,$pctMean,$pctStd" >> "$SCRIPT_DIR/results_naiveMpi.csv"
-#		echo "ranks=$ranks size=$size time=${timeMean}s(+/-${timeStd}) seqPercent=${pctMean}%"
-#	done
-#done
-
 echo "=== parallelMpi (${REPS}x per config) ==="
-echo "ranks,threads,size,reps,score,time,time_std,seqTime,seqTime_std,seqPercent,seqPercent_std" > "$SCRIPT_DIR/results_parallelMpi.csv"
+echo "ranks,threads,size,reps,score,time,time_std,seqTime,seqTime_std,seqPercent,seqPercent_std,total,total_std" > "$SCRIPT_DIR/results_parallelMpi.csv"
 for ranks in "${PMPI_RANKS[@]}"; do
 	read -r gridRows gridCols <<< "$(grid_for "$ranks")"
 	for numThreads in "${THREADS[@]}"; do
 		export OMP_NUM_THREADS="$numThreads"
 		for size in "${SIZES[@]}"; do
-			read -r score timeMean timeStd seqMean seqStd pctMean pctStd <<< "$(run_and_stats Score Time SeqTime SeqPercent \
-				mpirun --hostfile "$HOSTFILE" -np "$ranks" -x OMP_NUM_THREADS -x OMP_STACKSIZE "$PROJECT_DIR/parallelMpi" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in" "$gridRows" "$gridCols")"
-			echo "$ranks,$numThreads,$size,$REPS,$score,$timeMean,$timeStd,$seqMean,$seqStd,$pctMean,$pctStd" >> "$SCRIPT_DIR/results_parallelMpi.csv"
+			read -r score timeMean timeStd seqMean seqStd pctMean pctStd totMean totStd <<< "$(run_and_stats Score Time SeqTime SeqPercent TotalTime \
+				mpirun --hostfile "$HOSTFILE" -np "$ranks" "${MPI_BIND[@]}" -x OMP_NUM_THREADS -x OMP_STACKSIZE "$PROJECT_DIR/parallelMpi" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in" "$gridRows" "$gridCols")"
+			echo "$ranks,$numThreads,$size,$REPS,$score,$timeMean,$timeStd,$seqMean,$seqStd,$pctMean,$pctStd,$totMean,$totStd" >> "$SCRIPT_DIR/results_parallelMpi.csv"
 			echo "ranks=$ranks threads=$numThreads size=$size time=${timeMean}s(+/-${timeStd}) seqPercent=${pctMean}%"
 		done
 	done
 done
 unset OMP_NUM_THREADS
 
+WEAK_BASE_N=12500
+WEAK_CONFIGS=("1 1 1" "2 1 2" "4 1 4" "8 4 2" "16 4 4")   # "P ranks threads"
+
+echo "=== parallelMpi weak scalability (${REPS}x per config) ==="
+echo "P,ranks,threads,size,reps,score,time,time_std,seqTime,seqTime_std,seqPercent,seqPercent_std,total,total_std" > "$SCRIPT_DIR/results_weak_parallelMpi.csv"
+for config in "${WEAK_CONFIGS[@]}"; do
+	read -r P ranks numThreads <<< "$config"
+	size=$(awk -v n="$WEAK_BASE_N" -v p="$P" 'BEGIN { printf "%d", n * sqrt(p) + 0.5 }')
+	gen_sequence "$size" "$DATA_DIR/${size}A.in"
+	gen_sequence "$size" "$DATA_DIR/${size}B.in"
+	read -r gridRows gridCols <<< "$(grid_for "$ranks")"
+	export OMP_NUM_THREADS="$numThreads"
+	read -r score timeMean timeStd seqMean seqStd pctMean pctStd totMean totStd <<< "$(run_and_stats Score Time SeqTime SeqPercent TotalTime \
+		mpirun --hostfile "$HOSTFILE" -np "$ranks" "${MPI_BIND[@]}" -x OMP_NUM_THREADS -x OMP_STACKSIZE "$PROJECT_DIR/parallelMpi" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in" "$gridRows" "$gridCols")"
+	echo "$P,$ranks,$numThreads,$size,$REPS,$score,$timeMean,$timeStd,$seqMean,$seqStd,$pctMean,$pctStd,$totMean,$totStd" >> "$SCRIPT_DIR/results_weak_parallelMpi.csv"
+	echo "weak P=$P (${ranks}x${numThreads}) size=$size total=${totMean}s(+/-${totStd})"
+done
+unset OMP_NUM_THREADS
+
 python3 "$SCRIPT_DIR/generateTables.py" "$SCRIPT_DIR" "$PLOTS_DIR"
 python3 "$SCRIPT_DIR/analyzeScalability.py" "$SCRIPT_DIR" "$TABLES_DIR"
+python3 "$SCRIPT_DIR/timeTables.py" "$SCRIPT_DIR" "$TABLES_DIR"
 

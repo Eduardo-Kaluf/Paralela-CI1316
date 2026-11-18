@@ -61,6 +61,7 @@ int main(int argc, char **argv) {
 	printf("ParTime: %f\n", parallelTime);
 	printf("SeqTime: %f\n", seqTime);
 	printf("SeqPercent: %f\n", (seqTime / totalTime) * 100.0);
+	printf("TotalTime: %f\n", totalTime);
 
 	return EXIT_SUCCESS;
 }

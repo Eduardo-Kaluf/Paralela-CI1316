@@ -3,9 +3,10 @@
 results_sequentialBase.csv, results_naiveParallel.csv, results_naiveMpi.csv,
 results_parallelMpi.csv.
 
+All times are each program's total internal run time (sequential + parallel part).
+
 Usage: generateTables.py [results_dir] [plots_dir]
 """
-import csv
 import sys
 from pathlib import Path
 
@@ -13,27 +14,10 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+from benchData import load_sequential, load_variant, sequential_total_by_size
+
 # Okabe-Ito colorblind-safe categorical palette, assigned in fixed order.
 PALETTE = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#F0E442"]
-
-
-def load_csv(path, casts):
-    if not path.exists():
-        return None
-    rows = []
-    with open(path, newline="") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            rows.append({k: cast(row[k]) for k, cast in casts.items()})
-    return rows
-
-
-def load_sequential_baseline(results_dir):
-    rows = load_csv(results_dir / "results_sequentialBase.csv",
-                     {"size": int, "score": int, "time": float})
-    if not rows:
-        return None
-    return {r["size"]: r["time"] for r in rows}
 
 
 def plot_omp_only_variant(rows, seq_baseline, out_dir, prefix, label, threads_caption):
@@ -46,7 +30,7 @@ def plot_omp_only_variant(rows, seq_baseline, out_dir, prefix, label, threads_ca
         seq_times = [seq_baseline[s] for s in sizes if s in seq_baseline]
         ax.plot(sizes, seq_times, marker="o", linewidth=2, color=PALETTE[0], label="Sequential")
     for i, t in enumerate(threads):
-        par_times = [by_key[(t, s)]["time"] for s in sizes]
+        par_times = [by_key[(t, s)]["total"] for s in sizes]
         ax.plot(sizes, par_times, marker="o", linewidth=2,
                 color=PALETTE[(i + 1) % len(PALETTE)], label=f"{label} ({t} threads)")
     ax.set_xlabel("Input size (characters)")
@@ -63,7 +47,7 @@ def plot_omp_only_variant(rows, seq_baseline, out_dir, prefix, label, threads_ca
         for i, s in enumerate(sizes):
             if s not in seq_baseline:
                 continue
-            speedups = [seq_baseline[s] / by_key[(t, s)]["time"] for t in threads]
+            speedups = [seq_baseline[s] / by_key[(t, s)]["total"] for t in threads]
             ax.plot(threads, speedups, marker="o", linewidth=2, color=PALETTE[i % len(PALETTE)], label=f"size={s}")
         ax.axhline(1.0, color="#999999", linewidth=1, linestyle="--")
         ax.set_xlabel("OMP_NUM_THREADS")
@@ -78,7 +62,7 @@ def plot_omp_only_variant(rows, seq_baseline, out_dir, prefix, label, threads_ca
 
     fig, ax = plt.subplots(figsize=(7, 5))
     for i, s in enumerate(sizes):
-        par_times = [by_key[(t, s)]["time"] for t in threads]
+        par_times = [by_key[(t, s)]["total"] for t in threads]
         ax.plot(threads, par_times, marker="o", linewidth=2, color=PALETTE[i % len(PALETTE)], label=f"size={s}")
     ax.set_xlabel("OMP_NUM_THREADS")
     ax.set_ylabel("Parallel execution time (s)")
@@ -101,7 +85,7 @@ def plot_naive_mpi(rows, seq_baseline, out_dir):
         seq_times = [seq_baseline[s] for s in sizes if s in seq_baseline]
         ax.plot(sizes, seq_times, marker="o", linewidth=2, color=PALETTE[0], label="Sequential")
     for i, r in enumerate(ranks):
-        times = [by_key[(r, s)]["time"] for s in sizes]
+        times = [by_key[(r, s)]["total"] for s in sizes]
         ax.plot(sizes, times, marker="o", linewidth=2,
                 color=PALETTE[(i + 1) % len(PALETTE)], label=f"naiveMpi ({r} ranks)")
     ax.set_xlabel("Input size (characters)")
@@ -118,7 +102,7 @@ def plot_naive_mpi(rows, seq_baseline, out_dir):
         for i, s in enumerate(sizes):
             if s not in seq_baseline:
                 continue
-            speedups = [seq_baseline[s] / by_key[(r, s)]["time"] for r in ranks]
+            speedups = [seq_baseline[s] / by_key[(r, s)]["total"] for r in ranks]
             ax.plot(ranks, speedups, marker="o", linewidth=2, color=PALETTE[i % len(PALETTE)], label=f"size={s}")
         ax.axhline(1.0, color="#999999", linewidth=1, linestyle="--")
         ax.set_xlabel("MPI ranks")
@@ -145,7 +129,7 @@ def plot_mpi_omp_variant(rows, seq_baseline, out_dir, prefix, label):
     # time vs threads, at ranks=1 (pure OpenMP scaling within a single MPI rank)
     fig, ax = plt.subplots(figsize=(7, 5))
     for i, s in enumerate(sizes):
-        times = [by_key[(1, t, s)]["time"] for t in threads]
+        times = [by_key[(1, t, s)]["total"] for t in threads]
         ax.plot(threads, times, marker="o", linewidth=2, color=PALETTE[i % len(PALETTE)], label=f"size={s}")
     ax.set_xlabel("OMP_NUM_THREADS")
     ax.set_ylabel("Execution time (s)")
@@ -160,7 +144,7 @@ def plot_mpi_omp_variant(rows, seq_baseline, out_dir, prefix, label):
     # time vs ranks, at the largest thread count (MPI scaling with OpenMP saturated)
     fig, ax = plt.subplots(figsize=(7, 5))
     for i, s in enumerate(sizes):
-        times = [by_key[(r, max_threads, s)]["time"] for r in ranks]
+        times = [by_key[(r, max_threads, s)]["total"] for r in ranks]
         ax.plot(ranks, times, marker="o", linewidth=2, color=PALETTE[i % len(PALETTE)], label=f"size={s}")
     ax.set_xlabel("MPI ranks")
     ax.set_ylabel("Execution time (s)")
@@ -178,7 +162,7 @@ def plot_mpi_omp_variant(rows, seq_baseline, out_dir, prefix, label):
         for i, s in enumerate(sizes):
             if s not in seq_baseline:
                 continue
-            speedups = [seq_baseline[s] / by_key[(1, t, s)]["time"] for t in threads]
+            speedups = [seq_baseline[s] / by_key[(1, t, s)]["total"] for t in threads]
             ax.plot(threads, speedups, marker="o", linewidth=2, color=PALETTE[i % len(PALETTE)], label=f"size={s}")
         ax.axhline(1.0, color="#999999", linewidth=1, linestyle="--")
         ax.set_xlabel("OMP_NUM_THREADS")
@@ -239,53 +223,44 @@ def main():
     out_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else script_dir / "plots"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    seq_baseline = load_sequential_baseline(results_dir)
+    seq_baseline = sequential_total_by_size(load_sequential(results_dir))
     comparison = []
     if seq_baseline:
         comparison.append(("sequentialBase", seq_baseline))
 
     seq_fraction = []
 
-    omp_only_schema = {"threads": int, "size": int, "score": int, "time": float,
-                        "seqTime": float, "seqPercent": float}
-
-    naive_rows = load_csv(results_dir / "results_naiveParallel.csv", omp_only_schema)
+    naive_rows = load_variant(results_dir, "naiveParallel")
     if naive_rows:
         plot_omp_only_variant(naive_rows, seq_baseline, out_dir, "naiveParallel", "naiveParallel",
                                "kernel spawns one thread per row and ignores OMP_NUM_THREADS")
         best = {}
         for r in naive_rows:
-            best[r["size"]] = min(best.get(r["size"], float("inf")), r["time"])
+            best[r["size"]] = min(best.get(r["size"], float("inf")), r["total"])
         comparison.append(("naiveParallel (best threads)", best))
         max_threads = max(r["threads"] for r in naive_rows)
         seq_fraction.append(("naiveParallel", {r["size"]: r["seqPercent"] for r in naive_rows if r["threads"] == max_threads}))
     else:
         print("Skipping naiveParallel: results_naiveParallel.csv not found")
 
-    naive_mpi_schema = {"ranks": int, "size": int, "score": int, "time": float,
-                         "seqTime": float, "seqPercent": float}
-
-    naive_mpi_rows = load_csv(results_dir / "results_naiveMpi.csv", naive_mpi_schema)
+    naive_mpi_rows = load_variant(results_dir, "naiveMpi")
     if naive_mpi_rows:
         plot_naive_mpi(naive_mpi_rows, seq_baseline, out_dir)
         best = {}
         for r in naive_mpi_rows:
-            best[r["size"]] = min(best.get(r["size"], float("inf")), r["time"])
+            best[r["size"]] = min(best.get(r["size"], float("inf")), r["total"])
         comparison.append(("naiveMpi (best ranks)", best))
         max_ranks = max(r["ranks"] for r in naive_mpi_rows)
         seq_fraction.append(("naiveMpi", {r["size"]: r["seqPercent"] for r in naive_mpi_rows if r["ranks"] == max_ranks}))
     else:
         print("Skipping naiveMpi: results_naiveMpi.csv not found")
 
-    mpi_schema = {"ranks": int, "threads": int, "size": int, "score": int, "time": float,
-                  "seqTime": float, "seqPercent": float}
-
-    parallel_mpi_rows = load_csv(results_dir / "results_parallelMpi.csv", mpi_schema)
+    parallel_mpi_rows = load_variant(results_dir, "parallelMpi")
     if parallel_mpi_rows:
         plot_mpi_omp_variant(parallel_mpi_rows, seq_baseline, out_dir, "parallelMpi", "parallelMpi")
         best = {}
         for r in parallel_mpi_rows:
-            best[r["size"]] = min(best.get(r["size"], float("inf")), r["time"])
+            best[r["size"]] = min(best.get(r["size"], float("inf")), r["total"])
         comparison.append(("parallelMpi (best ranks/threads)", best))
         max_ranks = max(r["ranks"] for r in parallel_mpi_rows)
         max_threads = max(r["threads"] for r in parallel_mpi_rows)
