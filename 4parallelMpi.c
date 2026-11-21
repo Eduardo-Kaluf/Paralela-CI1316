@@ -29,10 +29,12 @@ int parallelLCS(mtype ** scoreMatrix, int numColumns, int numRows, char *seqA, c
 	{
 		for (int ti = 0; ti < tileRows; ti++) {
 			for (int tj = 0; tj < tileCols; tj++) {
+
 				int rowStart = 1 + ti * TILE_SIZE;
 				int rowEnd = rowStart + TILE_SIZE;
 				if (rowEnd > numRows + 1)
 					rowEnd = numRows + 1;
+
 				int colStart = 1 + tj * TILE_SIZE;
 				int colEnd = colStart + TILE_SIZE;
 				if (colEnd > numColumns + 1)
@@ -77,12 +79,13 @@ void receiveMpiMessage(mtype *buffer, int count, int srcICluster, int srcJCluste
 	MPI_Recv(buffer, count, MPI_UNSIGNED_SHORT, srcRank, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
 }
 
-// Implementacao e Avaliacao de Desempenho do LCS Paralelo em Cluster Multicore
+// Block decomposition based on "Implementation and Performance Evaluation of Parallel LCS on a Multicore Cluster" (Lauredo et al., SSCAD 2014)
 int parallelMpi(int numColumns, int numRows, int clusterColumns, int clusterRows, char *seqA, char *seqB, int mpiRank) {
 	int const iCluster = mpiRank / clusterColumns;
 	int const jCluster = mpiRank % clusterColumns;
 
-	// Não podemos usar somente a divisão direta (numColumns / clusterColumns) pois dá errado se sobrar resto
+	// Plain division (numColumns / clusterColumns) does not work, breaks when there is a remainder,
+	// the last block in each dimension absorbs it
 	int const baseChunkColumns = numColumns / clusterColumns;
 	int const baseChunkRows = numRows / clusterRows;
 	int const chunkColumns = (jCluster == clusterColumns - 1) ? (numColumns - baseChunkColumns * (clusterColumns - 1)) : baseChunkColumns;
