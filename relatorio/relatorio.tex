@@ -37,7 +37,7 @@
         \caption{#2}
         \label{#3}
         \IfFileExists{../tests/plots/#1}{%
-            \includegraphics[width=0.85\linewidth]{../tests/plots/#1}%
+            \includegraphics[width=0.7\linewidth]{../tests/plots/#1}%
         }{%
             \fbox{\parbox{0.9\linewidth}{\centering\small Gráfico ainda não gerado: \path{tests/plots/#1}\\
             (rode \path{tests/testScript.sh})}}%
@@ -281,21 +281,30 @@
     \FloatBarrier
     \section{Análise e comparação} \label{sec:analise} % pontos 8 e 9
 
-    Analisando as tabelas de Tabelas~\ref{tab:speedup} e~\ref{tab:eficiencia}, é possível notar que o algoritmo não possui
-    escalabilidade forte, pois com $N$ fixo o aumento de \textit{workers} não aumenta eficiência.
-    Para a escalabilidade fraca, como o custo do LCS cresce com $N^2$, o tamanho da entrada foi aumentado junto com a raiz de $P$, usando
-    $N = 12500\sqrt{P}$. Para que o algoritmo possua escalabilidade fraca, é esperado que sua eficiência permaneça constante
-    conforme a entrada aumente proporcionalmente com o número de \textit{workers}.
-    Os resultados estão na Tabela~\ref{tab:fraca}.
+    Analisando as Tabelas~\ref{tab:speedup} e~\ref{tab:eficiencia}, é possível notar que o algoritmo não possui
+    escalabilidade forte, pois com $N$ fixo o aumento de \textit{workers} não mantém a eficiência.
+    Para a escalabilidade fraca, como o custo do LCS cresce com $N^2$, o tamanho da entrada cresce com a raiz de $P$, usando
+    $N = 12500\sqrt{P}$. O teste foi feito de duas formas. A primeira em uma única máquina, aumentando processos e
+    threads: $P = 1$ ($1 \times 1$), $2$ ($1 \times 2$), $4$ ($2 \times 2$), $8$ ($2 \times 4$) e $16$ ($4 \times 4$),
+    mostrada na Tabela~\ref{tab:fraca}. A segunda nas 4 máquinas, com as mesmas configurações das tabelas de speedup,
+    mostrada na Tabela~\ref{tab:fraca-cluster}. Para haver escalabilidade fraca, a eficiência deveria permanecer constante.
 
-    \tabelaGerada{weak_scaling.png}{\texttt{parallelMpi}, escalabilidade fraca}{tab:fraca}
 
-    \paragraph{Escalabilidade.} Na implementação medida, a escalabilidade fraca não foi alcançada.
-    Na Tabela~\ref{tab:fraca}, a eficiência cai para 0,83 e 0,69 com 2 e 4 threads em uma máquina e para 0,28 e 0,24 com
-    as 4 máquinas. A queda com as 4 máquinas tem a mesma causa vista na Seção~\ref{sec:discussao}.
-    Conclui-se que o algoritmo escala razoavelmente bem dentro de uma máquina só, mas não para várias máquinas da forma como
-    foi implementado. Para melhorar isso, seria preciso dividir a matriz em mais blocos do que processos ou achar um equilíbrio
-    enviando as bordas aos poucos durante o cálculo, para que todos os processos pudessem trabalhar ao mesmo tempo.
+
+    \tabelaGerada{weak_scaling.png}{\texttt{parallelMpi}, escalabilidade fraca em 1 máquina}{tab:fraca}
+    \tabelaGerada{weak_scaling_cluster.png}{\texttt{parallelMpi}, escalabilidade fraca em 4 máquinas}{tab:fraca-cluster}
+
+    \paragraph{Escalabilidade.} A escalabilidade fraca não foi alcançada em nenhum dos dois testes. A eficiência só se mantém
+    alta enquanto um único processo usa os núcleos de uma máquina (0,85 com $P = 2$). Com mais de um processo ela cai bastante,
+    porque cada processo só envia suas bordas depois de terminar o seu bloco inteiro, e parte dos processos fica esperando
+    (Seção~\ref{sec:discussao}). Em uma única máquina há ainda o limite de 4 núcleos: com $P = 8$ e $P = 16$ há mais
+    \textit{workers} do que núcleos, e a eficiência chega a 0,13. Nas 4 máquinas esse limite não existe, mas a eficiência também
+    cai, para 0,24 com $P = 16$, por causa das 3 etapas da grade $2 \times 2$.
+
+    Conclui-se que, da forma como foi implementado, o algoritmo não apresentou escalabilidade forte nem fraca. Ele escala
+    razoavelmente bem apenas com um único processo e enquanto há núcleos livres (até 4 threads em uma máquina). Para melhorar
+    isso, seria preciso dividir a matriz em mais blocos do que processos, ou enviar as bordas aos poucos durante o cálculo,
+    para que todos os processos pudessem trabalhar ao mesmo tempo.
 
     \paragraph{Comparação com a versão sequencial.} A Figura~\ref{fig:melhor-tempo} compara o tempo da versão sequencial com
     o melhor tempo obtido pelo \texttt{parallelMpi} em cada tamanho, considerando as mesmas configurações da Tabela~\ref{tab:speedup}.

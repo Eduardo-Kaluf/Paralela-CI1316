@@ -133,7 +133,7 @@ def analyze_variant(label, rows, p_of_row, p_label, seq_total, seq_external, tab
                    ["Eficiência = speedup / P"] + notes[1:])
 
 
-def weak_scaling_table(rows, tables_dir):
+def weak_scaling_table(rows, tables_dir, name="weak_scaling"):
     """Weak scalability: N grows with sqrt(P), so the work per worker (N^2 / P)
     stays constant. Weak efficiency = T(P=1) / T(P), over the means (ideal = 1)."""
     rows = sorted(rows, key=lambda r: r["P"])
@@ -144,7 +144,7 @@ def weak_scaling_table(rows, tables_dir):
 
     header = ["P", "Configuração", "N", "Tempo total (s)", "Eficiência"]
     png_rows = []
-    with open(tables_dir / "weak_scaling.csv", "w", newline="") as f:
+    with open(tables_dir / f"{name}.csv", "w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["P", "ranks", "threads", "size", "work_per_worker", "total", "total_std", "weak_efficiency"])
         for r in rows:
@@ -155,7 +155,7 @@ def weak_scaling_table(rows, tables_dir):
             png_rows.append([f"{r['P']}", f"{r['ranks']} proc × {r['threads']} thr", f"{r['size']}",
                              mean_std(r["total"], r["total_std"]), f"{eff:.2f}"])
 
-    save_table_png(tables_dir / "weak_scaling.png", "parallelMpi: escalabilidade fraca", header, png_rows,
+    save_table_png(tables_dir / f"{name}.png", "parallelMpi: escalabilidade fraca", header, png_rows,
                    ["N cresce com a raiz de P, mantendo o trabalho por worker (N²/P) constante",
                     "Eficiência fraca = tempo total com P = 1 / tempo total com P (médias); ideal = 1"])
 
@@ -221,11 +221,13 @@ def main():
     else:
         print("Skipping parallelMpi: results_parallelMpi.csv not found")
 
-    weak_rows = load_variant(results_dir, "weak_parallelMpi")
-    if weak_rows:
-        weak_scaling_table(weak_rows, tables_dir)
-    else:
-        print("Skipping weak scalability: results_weak_parallelMpi.csv not found")
+    # Weak scalability on 1 machine (weak_scaling.png) and on 4 machines (weak_scaling_cluster.png)
+    for variant, name in [("weak_parallelMpi", "weak_scaling"), ("weakCluster_parallelMpi", "weak_scaling_cluster")]:
+        weak_rows = load_variant(results_dir, variant)
+        if weak_rows:
+            weak_scaling_table(weak_rows, tables_dir, name)
+        else:
+            print(f"Skipping {name}: results_{variant}.csv not found")
 
     print(f"Wrote CSV and PNG tables to {tables_dir}")
 

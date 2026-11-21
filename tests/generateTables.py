@@ -161,7 +161,9 @@ def plot_mpi_omp_variant(rows, seq_baseline, out_dir, prefix, label):
     if seq_baseline:
         p_values = [p for p, (r, t) in sorted(PARALLEL_MPI_SPLIT.items())
                     if all((r, t, s) in by_key for s in sizes)]
-        fig, ax = plt.subplots(figsize=(8.5, 5))
+        # Small canvas: the report shows this plot at ~55% of the text width,
+        # so the fonts must be drawn large relative to the figure.
+        fig, ax = plt.subplots(figsize=(6.0, 3.4))
         for i, s in enumerate(sizes):
             if s not in seq_baseline:
                 continue
@@ -170,7 +172,7 @@ def plot_mpi_omp_variant(rows, seq_baseline, out_dir, prefix, label):
         ax.axhline(1.0, color="#999999", linewidth=1, linestyle="--")
         # No title: the report adds it as a LaTeX caption.
         ax.set_xlabel("P = processos MPI × threads por processo")
-        ax.set_ylabel("Speedup (tempo sequencial / tempo paralelo)")
+        ax.set_ylabel("Speedup")
         ax.set_xscale("log", base=2)  # P doubles each step: keep the points evenly spaced
         ax.minorticks_off()
         ax.set_xticks(p_values)
@@ -188,7 +190,8 @@ def plot_comparison(datasets, out_dir, annotations=None):
     annotations = annotations or {}
     sizes = sorted(set().union(*(d.keys() for _, d in datasets)))
 
-    fig, ax = plt.subplots(figsize=(8, 5.5))
+    # Small canvas: shown at ~55% of the report's text width (see the speedup plot).
+    fig, ax = plt.subplots(figsize=(5.6, 3.6))
     for i, (label, times) in enumerate(datasets):
         xs = [s for s in sizes if s in times]
         ys = [times[s] for s in xs]
