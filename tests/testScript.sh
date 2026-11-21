@@ -92,7 +92,7 @@ run_and_stats() {
 }
 
 # WEAK_ONLY=1 skips the sequential and strong-scaling runs and only redoes the
-# weak-scalability test (the existing CSVs of the other tests are kept).
+# two weak-scalability tests (the existing CSVs of the other tests are kept).
 if [ "${WEAK_ONLY:-0}" != 1 ]; then
 
 echo "=== sequentialBase (${REPS}x per size) ==="
@@ -128,7 +128,7 @@ fi # WEAK_ONLY
 # P = 16 put more workers than the machine's 4 cores (no SMT).
 WEAK_BASE_N=12500
 WEAK_CONFIGS=("1 1 1" "2 1 2" "4 2 2" "8 2 4" "16 4 4")   # "P processes threads"
-WEAK_HOST="${WEAK_HOST:-$(hostname)}"
+WEAK_HOST="${WEAK_HOST:-${HOSTNAME:-$(uname -n)}}"   # bash sets HOSTNAME; `hostname` may not be installed
 
 echo "=== parallelMpi weak scalability on $WEAK_HOST (${REPS}x per config) ==="
 echo "P,ranks,threads,size,reps,score,time,time_std,seqTime,seqTime_std,seqPercent,seqPercent_std,total,total_std" > "$SCRIPT_DIR/results_weak_parallelMpi.csv"
@@ -144,6 +144,26 @@ for config in "${WEAK_CONFIGS[@]}"; do
 		mpirun --host "$WEAK_HOST:$ranks" -np "$ranks" "${MPI_BIND[@]}" -x OMP_NUM_THREADS -x OMP_STACKSIZE "$PROJECT_DIR/parallelMpi" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in" "$gridRows" "$gridCols")"
 	echo "$P,$ranks,$numThreads,$size,$REPS,$score,$timeMean,$timeStd,$seqMean,$seqStd,$pctMean,$pctStd,$totMean,$totStd" >> "$SCRIPT_DIR/results_weak_parallelMpi.csv"
 	echo "weak P=$P (${ranks} proc x ${numThreads} thr on $WEAK_HOST, grid ${gridRows}x${gridCols}) size=$size total=${totMean}s(+/-${totStd})"
+done
+unset OMP_NUM_THREADS
+
+# Weak scalability on the 4 machines (hostfile, 1 process per machine): the
+# same P values, filling one machine's cores first and then using all 4 machines.
+WEAK_CLUSTER_CONFIGS=("1 1 1" "2 1 2" "4 1 4" "8 4 2" "16 4 4")   # "P processes threads"
+
+echo "=== parallelMpi weak scalability on 4 machines (${REPS}x per config) ==="
+echo "P,ranks,threads,size,reps,score,time,time_std,seqTime,seqTime_std,seqPercent,seqPercent_std,total,total_std" > "$SCRIPT_DIR/results_weakCluster_parallelMpi.csv"
+for config in "${WEAK_CLUSTER_CONFIGS[@]}"; do
+	read -r P ranks numThreads <<< "$config"
+	export OMP_NUM_THREADS="$numThreads"
+	size=$(awk -v n="$WEAK_BASE_N" -v p="$P" 'BEGIN { printf "%d", n * sqrt(p) + 0.5 }')
+	gen_sequence "$size" "$DATA_DIR/${size}A.in"
+	gen_sequence "$size" "$DATA_DIR/${size}B.in"
+	read -r gridRows gridCols <<< "$(grid_for "$ranks")"
+	read -r score timeMean timeStd seqMean seqStd pctMean pctStd totMean totStd <<< "$(run_and_stats Score Time SeqTime SeqPercent TotalTime \
+		mpirun --hostfile "$HOSTFILE" -np "$ranks" "${MPI_BIND[@]}" -x OMP_NUM_THREADS -x OMP_STACKSIZE "$PROJECT_DIR/parallelMpi" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in" "$gridRows" "$gridCols")"
+	echo "$P,$ranks,$numThreads,$size,$REPS,$score,$timeMean,$timeStd,$seqMean,$seqStd,$pctMean,$pctStd,$totMean,$totStd" >> "$SCRIPT_DIR/results_weakCluster_parallelMpi.csv"
+	echo "weak (4 machines) P=$P (${ranks} proc x ${numThreads} thr, grid ${gridRows}x${gridCols}) size=$size total=${totMean}s(+/-${totStd})"
 done
 unset OMP_NUM_THREADS
 

@@ -18,7 +18,8 @@ VARIANT_KEYS = {
     "naiveParallel": ["threads"],
     "naiveMpi": ["ranks"],
     "parallelMpi": ["ranks", "threads"],
-    "weak_parallelMpi": ["P", "ranks", "threads"],
+    "weak_parallelMpi": ["P", "ranks", "threads"],         # weak scalability, 1 machine
+    "weakCluster_parallelMpi": ["P", "ranks", "threads"],  # weak scalability, 4 machines
 }
 
 FLOAT_COLUMNS = ["time", "time_std", "seqTime", "seqTime_std",
