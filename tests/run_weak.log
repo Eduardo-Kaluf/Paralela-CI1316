@@ -1,0 +1,8 @@
+nohup: ignorando entrada
+make: Entrando no diretório '/home/kaluf/Projects/UFPR-PROJECTS/Paralela-CI1316'
+
+mpicc -Wall -Wextra -std=c99 -fopenmp -O3  3naiveMpi.c sharedLibs.c -o naiveMpi
+mpicc -Wall -Wextra -std=c99 -fopenmp -O3  4parallelMpi.c sharedLibs.c -o parallelMpi
+make: Saindo do diretório '/home/kaluf/Projects/UFPR-PROJECTS/Paralela-CI1316'
+
+tests/testScript.sh: linha 131: hostname: comando não encontrado

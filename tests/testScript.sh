@@ -91,6 +91,10 @@ run_and_stats() {
 	echo "$score $timeMean $timeStd $seqMean $seqStd $pctMean $pctStd $totMean $totStd"
 }
 
+# WEAK_ONLY=1 skips the sequential and strong-scaling runs and only redoes the
+# weak-scalability test (the existing CSVs of the other tests are kept).
+if [ "${WEAK_ONLY:-0}" != 1 ]; then
+
 echo "=== sequentialBase (${REPS}x per size) ==="
 echo "size,reps,score,time,time_std,seqTime,seqTime_std,seqPercent,seqPercent_std,total,total_std" > "$SCRIPT_DIR/results_sequentialBase.csv"
 for size in "${SIZES[@]}"; do
@@ -116,22 +120,30 @@ for ranks in "${PMPI_RANKS[@]}"; do
 done
 unset OMP_NUM_THREADS
 
-WEAK_BASE_N=12500
-WEAK_CONFIGS=("1 1 1" "2 1 2" "4 1 4" "8 4 2" "16 4 4")   # "P ranks threads"
+fi # WEAK_ONLY
 
-echo "=== parallelMpi weak scalability (${REPS}x per config) ==="
+# Weak scalability: a single machine, growing both the number of MPI processes
+# and the number of OpenMP threads per process. P = processes * threads, and N
+# grows with sqrt(P) so the work per worker (N^2 / P) stays constant. P = 8 and
+# P = 16 put more workers than the machine's 4 cores (no SMT).
+WEAK_BASE_N=12500
+WEAK_CONFIGS=("1 1 1" "2 1 2" "4 2 2" "8 2 4" "16 4 4")   # "P processes threads"
+WEAK_HOST="${WEAK_HOST:-$(hostname)}"
+
+echo "=== parallelMpi weak scalability on $WEAK_HOST (${REPS}x per config) ==="
 echo "P,ranks,threads,size,reps,score,time,time_std,seqTime,seqTime_std,seqPercent,seqPercent_std,total,total_std" > "$SCRIPT_DIR/results_weak_parallelMpi.csv"
 for config in "${WEAK_CONFIGS[@]}"; do
 	read -r P ranks numThreads <<< "$config"
+	export OMP_NUM_THREADS="$numThreads"
 	size=$(awk -v n="$WEAK_BASE_N" -v p="$P" 'BEGIN { printf "%d", n * sqrt(p) + 0.5 }')
 	gen_sequence "$size" "$DATA_DIR/${size}A.in"
 	gen_sequence "$size" "$DATA_DIR/${size}B.in"
 	read -r gridRows gridCols <<< "$(grid_for "$ranks")"
-	export OMP_NUM_THREADS="$numThreads"
+	# --host <machine>:<ranks> puts all the processes on that one machine.
 	read -r score timeMean timeStd seqMean seqStd pctMean pctStd totMean totStd <<< "$(run_and_stats Score Time SeqTime SeqPercent TotalTime \
-		mpirun --hostfile "$HOSTFILE" -np "$ranks" "${MPI_BIND[@]}" -x OMP_NUM_THREADS -x OMP_STACKSIZE "$PROJECT_DIR/parallelMpi" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in" "$gridRows" "$gridCols")"
+		mpirun --host "$WEAK_HOST:$ranks" -np "$ranks" "${MPI_BIND[@]}" -x OMP_NUM_THREADS -x OMP_STACKSIZE "$PROJECT_DIR/parallelMpi" "$DATA_DIR/${size}A.in" "$DATA_DIR/${size}B.in" "$gridRows" "$gridCols")"
 	echo "$P,$ranks,$numThreads,$size,$REPS,$score,$timeMean,$timeStd,$seqMean,$seqStd,$pctMean,$pctStd,$totMean,$totStd" >> "$SCRIPT_DIR/results_weak_parallelMpi.csv"
-	echo "weak P=$P (${ranks}x${numThreads}) size=$size total=${totMean}s(+/-${totStd})"
+	echo "weak P=$P (${ranks} proc x ${numThreads} thr on $WEAK_HOST, grid ${gridRows}x${gridCols}) size=$size total=${totMean}s(+/-${totStd})"
 done
 unset OMP_NUM_THREADS
 

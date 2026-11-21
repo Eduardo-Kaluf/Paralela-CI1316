@@ -283,16 +283,21 @@
 
     Analisando as tabelas de Tabelas~\ref{tab:speedup} e~\ref{tab:eficiencia}, é possível notar que o algoritmo não possui
     escalabilidade forte, pois com $N$ fixo o aumento de \textit{workers} não aumenta eficiência.
-    Para a escalabilidade fraca, como o custo do LCS cresce com $N^2$, o tamanho da entrada foi aumentado junto com a raiz de $P$, usando
-    $N = 12500\sqrt{P}$. Para que o algoritmo possua escalabilidade fraca, é esperado que sua eficiência permaneça constante
-    conforme a entrada aumente proporcionalmente com o número de \textit{workers}.
+    Para a escalabilidade fraca, o teste foi feito em uma única máquina, aumentando tanto o número de processos MPI quanto o
+    número de threads por processo: $P = 1$ (1 processo $\times$ 1 thread), $P = 2$ ($1 \times 2$), $P = 4$ ($2 \times 2$), $P = 8$
+    ($2 \times 4$) e $P = 16$ ($4 \times 4$). Assim, $N$ cresce com o número de \textit{workers}, e não com o número de máquinas.
+    Como a máquina tem 4 núcleos e não possui SMT, as configurações com $P = 8$ e $P = 16$ colocam mais de um \textit{worker} por
+    núcleo. Como o custo do LCS cresce com $N^2$, o tamanho da entrada foi aumentado junto com a raiz de $P$, usando
+    $N = 12500\sqrt{P}$, de modo que o trabalho de cada \textit{worker} ($N^2/P$) é o mesmo em todas as configurações. Para que o algoritmo possua escalabilidade fraca, é esperado que sua eficiência permaneça constante
+    conforme a entrada aumente proporcionalmente com o número de \textit{workers}. A eficiência é o tempo com $P = 1$ dividido pelo
+    tempo com $P$.
     Os resultados estão na Tabela~\ref{tab:fraca}.
 
     \tabelaGerada{weak_scaling.png}{\texttt{parallelMpi}, escalabilidade fraca}{tab:fraca}
 
+    % TODO: reescrever com os números da nova Tabela de escalabilidade fraca (1 máquina, P = 1 a 16)
+    %       depois de rodar: WEAK_ONLY=1 bash tests/testScript.sh
     \paragraph{Escalabilidade.} Na implementação medida, a escalabilidade fraca não foi alcançada.
-    Na Tabela~\ref{tab:fraca}, a eficiência cai para 0,83 e 0,69 com 2 e 4 threads em uma máquina e para 0,28 e 0,24 com
-    as 4 máquinas. A queda com as 4 máquinas tem a mesma causa vista na Seção~\ref{sec:discussao}.
     Conclui-se que o algoritmo escala razoavelmente bem dentro de uma máquina só, mas não para várias máquinas da forma como
     foi implementado. Para melhorar isso, seria preciso dividir a matriz em mais blocos do que processos ou achar um equilíbrio
     enviando as bordas aos poucos durante o cálculo, para que todos os processos pudessem trabalhar ao mesmo tempo.
