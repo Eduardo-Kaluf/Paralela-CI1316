@@ -60,7 +60,7 @@
     \section{Algoritmo e Paralelização} \label{sec:alg}
 
     O \textit{kernel} do algoritmo está na decisão de como calcular o
-    resultado de cada célula da matriz, mostrada no Código a seguir:
+    resultado de cada célula da matriz, mostrada no código a seguir:
 
     \begin{lstlisting}[caption={Kernel do algoritmo LCS}, label={lst:lcs-kernel}]
     if (seqA[j - 1] == seqB[i - 1]) {
@@ -108,7 +108,7 @@
     A segunda implementação, \texttt{naiveMpi}, utiliza o MPI de modo semelhante à estratégia vitoriosa, separando
     a matriz em diversos tiles e deixando cada nó computar um deles. Para isso funcionar, a última
     linha e a última coluna de cada tile devem ser passadas para os nós seguintes (direita e baixo) por meio de mensagens.
-    Porém, as mensagens eram enviadas com uma granularidade muito baixa, uma mensagem era enviada para cada célula da borda da matriz,
+    Porém, as mensagens eram enviadas com uma granularidade muito alta, uma mensagem era enviada para cada célula da borda da matriz,
     e não para o vetor como um todo. Isso, claro, causa overhead e torna a computação lenta, por conta da troca excessiva de mensagens.
 
     A implementação vitoriosa, \texttt{parallelMpi}, cuja divisão da matriz em tiles entre os processos MPI foi baseada em \cite{lauredo2014},
@@ -171,7 +171,7 @@
     Foram usados $N = 50$, $500$, $5000$, $10000$, $20000$, $40000$ e $50000$.
     O limite superior de $N$ foi definido pela memória das máquinas. A matriz tem cerca de $N^2$ elementos do tipo
     \texttt{unsigned short} (2 bytes), ou seja, cerca de $2N^2$ bytes. Para $N = 50000$ isso já chega a 5 GB, deixando uma folga de
-    cerca de 2 GB para o sistema operacional.
+    cerca de 2 GB para outros processos e sistema operacional.
 
     \section{Resultados} % pontos 3 - 7
 
@@ -207,7 +207,7 @@
 
     Foram testados 1 e 4 processos MPI, isto é, uma única máquina ou todas as 4 máquinas disponíveis, cada uma com um
     único processo, usando as grades $1 \times 1$ e $2 \times 2$. Para o número de threads por processo foram usados 1, 2 e 4,
-    que vão até o número de núcleos físicos de cada máquina, e também 8 e 16. Como o i5-7500 não possui Simultaneous Multi-threading,
+    que vão até o número de núcleos físicos de cada máquina, e também 8 e 16. Como o i5-7500 não possui Simultaneous Multi-threading (SMT),
     as execuções com 8 e 16 threads por processo colocam mais threads do que núcleos no nó.
 
     Como a versão final combina MPI e OpenMP, $P$ é o número total de \textit{workers} (processos $\times$ threads). As combinações
