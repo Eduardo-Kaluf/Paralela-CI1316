@@ -14,7 +14,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from benchData import load_sequential, load_variant, sequential_total_by_size
+from benchData import PARALLEL_MPI_SPLIT, load_sequential, load_variant, sequential_total_by_size
 
 # Okabe-Ito colorblind-safe categorical palette, assigned in fixed order.
 PALETTE = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#F0E442"]
@@ -43,7 +43,7 @@ def plot_omp_only_variant(rows, seq_baseline, out_dir, prefix, label, threads_ca
     plt.close(fig)
 
     if seq_baseline:
-        fig, ax = plt.subplots(figsize=(7, 5))
+        fig, ax = plt.subplots(figsize=(8.5, 5))
         for i, s in enumerate(sizes):
             if s not in seq_baseline:
                 continue
@@ -156,28 +156,36 @@ def plot_mpi_omp_variant(rows, seq_baseline, out_dir, prefix, label):
     fig.savefig(out_dir / f"{prefix}_time_vs_ranks.png", dpi=150)
     plt.close(fig)
 
-    # speedup vs threads at ranks=1, relative to the sequential baseline
+    # speedup vs P, with the same (ranks, threads) per P as the speedup table
+    # (analyzeScalability.py), so the plot and the table show the same numbers.
     if seq_baseline:
-        fig, ax = plt.subplots(figsize=(7, 5))
+        p_values = [p for p, (r, t) in sorted(PARALLEL_MPI_SPLIT.items())
+                    if all((r, t, s) in by_key for s in sizes)]
+        fig, ax = plt.subplots(figsize=(8.5, 5))
         for i, s in enumerate(sizes):
             if s not in seq_baseline:
                 continue
-            speedups = [seq_baseline[s] / by_key[(1, t, s)]["total"] for t in threads]
-            ax.plot(threads, speedups, marker="o", linewidth=2, color=PALETTE[i % len(PALETTE)], label=f"size={s}")
+            speedups = [seq_baseline[s] / by_key[(*PARALLEL_MPI_SPLIT[p], s)]["total"] for p in p_values]
+            ax.plot(p_values, speedups, marker="o", linewidth=2, color=PALETTE[i % len(PALETTE)], label=f"N = {s}")
         ax.axhline(1.0, color="#999999", linewidth=1, linestyle="--")
-        ax.set_xlabel("OMP_NUM_THREADS")
-        ax.set_ylabel("Speedup (sequential time / time)")
-        ax.set_title(f"{label}: speedup vs. thread count (1 MPI rank)")
-        ax.set_xticks(threads)
+        # No title: the report adds it as a LaTeX caption.
+        ax.set_xlabel("P = processos MPI × threads por processo")
+        ax.set_ylabel("Speedup (tempo sequencial / tempo paralelo)")
+        ax.set_xscale("log", base=2)  # P doubles each step: keep the points evenly spaced
+        ax.minorticks_off()
+        ax.set_xticks(p_values)
+        ax.set_xticklabels([f"{p}\n({PARALLEL_MPI_SPLIT[p][0]}×{PARALLEL_MPI_SPLIT[p][1]})" for p in p_values])
         ax.grid(True, linewidth=0.5, alpha=0.4)
-        ax.legend(frameon=False)
+        ax.legend(frameon=False, loc="center left", bbox_to_anchor=(1.0, 0.5))
         fig.tight_layout()
         fig.savefig(out_dir / f"{prefix}_speedup_vs_threads.png", dpi=150)
         plt.close(fig)
 
 
-def plot_comparison(datasets, out_dir):
-    """datasets: list of (label, {size: best_time})"""
+def plot_comparison(datasets, out_dir, annotations=None):
+    """datasets: list of (label, {size: best_time}).
+    annotations: optional {label: {size: text}} written next to each point."""
+    annotations = annotations or {}
     sizes = sorted(set().union(*(d.keys() for _, d in datasets)))
 
     fig, ax = plt.subplots(figsize=(8, 5.5))
@@ -185,10 +193,16 @@ def plot_comparison(datasets, out_dir):
         xs = [s for s in sizes if s in times]
         ys = [times[s] for s in xs]
         ax.plot(xs, ys, marker="o", linewidth=2, color=PALETTE[i % len(PALETTE)], label=label)
-    ax.set_xlabel("Input size (characters)")
-    ax.set_ylabel("Best execution time (s, log scale)")
+        for x, y in zip(xs, ys):
+            text = annotations.get(label, {}).get(x)
+            if text:
+                ax.annotate(text, (x, y), textcoords="offset points", xytext=(4, -12), fontsize=8,
+                            color=PALETTE[i % len(PALETTE)])
+    # No title: the report adds it as a LaTeX caption.
+    ax.set_xlabel("Tamanho da entrada N (caracteres)")
+    ax.set_ylabel("Melhor tempo total (s, escala logarítmica)")
     ax.set_yscale("log")
-    ax.set_title("Best time per variant vs. input size")
+    ax.margins(x=0.08)
     ax.grid(True, which="both", linewidth=0.5, alpha=0.4)
     ax.legend(frameon=False)
     fig.tight_layout()
@@ -229,6 +243,7 @@ def main():
         comparison.append(("sequentialBase", seq_baseline))
 
     seq_fraction = []
+    annotations = {}
 
     naive_rows = load_variant(results_dir, "naiveParallel")
     if naive_rows:
@@ -258,10 +273,16 @@ def main():
     parallel_mpi_rows = load_variant(results_dir, "parallelMpi")
     if parallel_mpi_rows:
         plot_mpi_omp_variant(parallel_mpi_rows, seq_baseline, out_dir, "parallelMpi", "parallelMpi")
-        best = {}
+        # Best over the same configurations as the speedup table (one worker
+        # per physical core), so the plot matches the table's best column.
+        allowed = set(PARALLEL_MPI_SPLIT.values())
+        best, best_config = {}, {}
         for r in parallel_mpi_rows:
-            best[r["size"]] = min(best.get(r["size"], float("inf")), r["total"])
-        comparison.append(("parallelMpi (best ranks/threads)", best))
+            if (r["ranks"], r["threads"]) in allowed and r["total"] < best.get(r["size"], float("inf")):
+                best[r["size"]] = r["total"]
+                best_config[r["size"]] = f"{r['ranks']}×{r['threads']}"
+        comparison.append(("parallelMpi (melhor P)", best))
+        annotations["parallelMpi (melhor P)"] = best_config
         max_ranks = max(r["ranks"] for r in parallel_mpi_rows)
         max_threads = max(r["threads"] for r in parallel_mpi_rows)
         seq_fraction.append(("parallelMpi", {r["size"]: r["seqPercent"] for r in parallel_mpi_rows
@@ -270,7 +291,7 @@ def main():
         print("Skipping parallelMpi: results_parallelMpi.csv not found")
 
     if len(comparison) >= 2:
-        plot_comparison(comparison, out_dir)
+        plot_comparison(comparison, out_dir, annotations)
     else:
         print("Skipping comparison_best_time.png: fewer than 2 datasets available")
 

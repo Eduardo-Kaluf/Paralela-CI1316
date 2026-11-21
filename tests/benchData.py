@@ -64,6 +64,13 @@ def load_variant(results_dir, name):
     return rows
 
 
+# parallelMpi is MPI+OpenMP: P = total workers = ranks * threads, split as
+# (ranks, threads). One node's cores are filled first, then all 4 nodes are used.
+# Shared by the tables (analyzeScalability.py) and the plots (generateTables.py)
+# so both always show the same configurations.
+PARALLEL_MPI_SPLIT = {1: (1, 1), 2: (1, 2), 4: (1, 4), 8: (4, 2), 16: (4, 4)}
+
+
 def sequential_total_by_size(seq_rows):
     return {r["size"]: r["total"] for r in seq_rows} if seq_rows else {}
 

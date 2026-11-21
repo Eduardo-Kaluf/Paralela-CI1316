@@ -38,12 +38,11 @@ import csv
 import sys
 from pathlib import Path
 
-from benchData import load_sequential, load_variant, mean_std, sequential_total_by_size
+from benchData import PARALLEL_MPI_SPLIT, load_sequential, load_variant, mean_std, sequential_total_by_size
 from tableImage import save_table_png
 
 AMDAHL_PROCESSORS = [1, 2, 4, 8, 16, 32, 64]
 
-PARALLEL_MPI_SPLIT = {1: (1, 1), 2: (1, 2), 4: (1, 4), 8: (4, 2), 16: (4, 4)}
 
 EXTERNAL_TIMING_NOTE = ("Atenção: o tempo do sequentialBase destes CSVs foi medido fora do programa "
                         "(inclui a criação do processo). Rode o testScript.sh novamente.")

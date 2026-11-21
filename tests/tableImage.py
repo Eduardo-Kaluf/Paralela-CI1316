@@ -9,8 +9,10 @@ FONT_SIZE = 10
 
 def save_table_png(path, title, header, rows, footnotes=None):
     """header: column labels (the first one labels the row-label column).
-    rows: list of lists of strings, each starting with its row label."""
-    footnotes = footnotes or []
+    rows: list of lists of strings, each starting with its row label.
+    title and footnotes are accepted for compatibility but not drawn: the
+    report adds the title as a LaTeX caption, and the image is cropped to the
+    table itself so it has no blank borders."""
     n_cols = len(header)
 
     # Size each column by its longest line of text so nothing gets clipped.
@@ -22,7 +24,7 @@ def save_table_png(path, title, header, rows, footnotes=None):
     header_lines = max(len(str(h).split("\n")) for h in header)
 
     fig_width = max(sum(widths), 4.0)
-    fig_height = 0.3 * (len(rows) + header_lines) + 0.6 + 0.22 * len(footnotes)
+    fig_height = 0.3 * (len(rows) + header_lines) + 0.6
     fig, ax = plt.subplots(figsize=(fig_width, fig_height))
     ax.axis("off")
 
@@ -41,14 +43,8 @@ def save_table_png(path, title, header, rows, footnotes=None):
         elif col == 0:
             cell.set_text_props(weight="bold")
 
-    ax.set_title(title, fontsize=FONT_SIZE + 1, weight="bold", pad=6)
-
-    # Footnotes go right under the table, left-aligned with it.
+    # Crop to the table's own bounding box (not the whole axes), with a small pad.
     fig.canvas.draw()
-    box = table.get_window_extent(fig.canvas.get_renderer()).transformed(fig.transFigure.inverted())
-    line_height = (FONT_SIZE - 2) * 1.7 / 72 / fig_height
-    for i, note in enumerate(footnotes):
-        fig.text(box.x0, box.y0 - line_height * (i + 0.6), note, fontsize=FONT_SIZE - 2, ha="left", va="top")
-
-    fig.savefig(path, dpi=200, bbox_inches="tight")
+    box = table.get_window_extent(fig.canvas.get_renderer()).transformed(fig.dpi_scale_trans.inverted())
+    fig.savefig(path, dpi=200, bbox_inches=box.padded(0.03))
     plt.close(fig)
