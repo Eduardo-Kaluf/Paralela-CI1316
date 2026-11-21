@@ -142,7 +142,7 @@ def weak_scaling_table(rows, tables_dir):
         print("Skipping weak scalability table: no P=1 run")
         return
 
-    header = ["P", "Configuração", "N", "Trabalho por\ntrabalhador (N²/P)", "Tempo total (s)", "Eficiência\nfraca"]
+    header = ["P", "Configuração", "N", "Tempo total (s)", "Eficiência"]
     png_rows = []
     with open(tables_dir / "weak_scaling.csv", "w", newline="") as f:
         writer = csv.writer(f)
@@ -153,10 +153,10 @@ def weak_scaling_table(rows, tables_dir):
             writer.writerow([r["P"], r["ranks"], r["threads"], r["size"], f"{work:.4g}",
                              r["total"], r["total_std"], f"{eff:.4f}"])
             png_rows.append([f"{r['P']}", f"{r['ranks']} proc × {r['threads']} thr", f"{r['size']}",
-                             f"{work:.3g}", mean_std(r["total"], r["total_std"]), f"{eff:.2f}"])
+                             mean_std(r["total"], r["total_std"]), f"{eff:.2f}"])
 
     save_table_png(tables_dir / "weak_scaling.png", "parallelMpi: escalabilidade fraca", header, png_rows,
-                   ["N cresce com a raiz de P, mantendo o trabalho por trabalhador (N²/P) constante",
+                   ["N cresce com a raiz de P, mantendo o trabalho por worker (N²/P) constante",
                     "Eficiência fraca = tempo total com P = 1 / tempo total com P (médias); ideal = 1"])
 
 

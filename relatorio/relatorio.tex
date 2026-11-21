@@ -70,15 +70,15 @@
     }
     \end{lstlisting}
 
-    Sendo $A$ e $B$ as sequências e $M$ a matriz resultante, o que está sendo implementado é
+    Sendo $A$ e $B$ as sequências e $M$ a matriz de pontuação, o que está sendo implementado é
     a seguinte recorrência:
 
     \begin{equation}
-        F[i,j] =
+        M[i,j] =
         \begin{cases}
             0, & \text{se } i = 0 \text{ ou } j = 0, \\
-            F[i-1,\,j-1] + 1, & \text{se } A_j = B_i, \\
-            \max\left(F[i-1,\,j],\; F[i,\,j-1]\right), & \text{caso contrário.}
+            M[i-1,\,j-1] + 1, & \text{se } A_j = B_i, \\
+            \max\left(M[i-1,\,j],\; M[i,\,j-1]\right), & \text{caso contrário.}
         \end{cases}
         \label{eq:lcs}
     \end{equation}
@@ -88,38 +88,38 @@
     $A_{1..j-1}$ e $B_{1..i-1}$.
     Quando são diferentes, ao menos um dos dois
     caracteres não pertence à LCS. Sendo assim, o resultado é o maior entre o
-    obtido descartando $B_i$ (vizinho de cima, $F[i-1,j]$) e o obtido
-    descartando $A_j$ (vizinho da esquerda, $F[i,j-1]$).
+    obtido descartando $B_i$ (vizinho de cima, $M[i-1,j]$) e o obtido
+    descartando $A_j$ (vizinho da esquerda, $M[i,j-1]$).
 
-    Esta regra que gera a dependência de dados do algoritmo, apenas as posições sem dependência, como as
-    que estão em uma mesma antidiagonal, podem ser calculadas de maneira paralela.
+    É esta regra que gera a dependência de dados do algoritmo. Cada célula depende das vizinhas de cima, da esquerda e da
+    diagonal superior esquerda. Por isso, apenas as posições sem dependência entre si, como as antidiagonais, podem ser calculadas em paralelo.
 
     \subsection{Estratégia de paralelização}
 
     Ao decorrer do trabalho foram testados três diferentes maneiras de paralelizar o algoritmo LCS, uma focando apenas no
-    OpenMP, uma apenas no MPI e uma combinando as duas ferramentas ao mesmo tempo, com abordagens diferentes.
+    OpenMP, uma apenas no MPI e uma combinando as duas ferramentas.
 
-    A primeira delas foi a "naiveParallel", esta abordagem focou em utilizar apenas o OpenMP, de maneira simples e ingênua.
-    Nela, uma thread é responsável por computar cada uma das linhas da matriz, utilizando seu próprio ID com um comando de
-    decisão a fim de saber quando devem começar a computar. Essa estratégia é péssima pois quantidade de threads necessárias
-    para conseguir uma paralelização ótima é muito alta em relação a N. Além disso, as threads passam muito tempo sem realmente
+    A primeira delas foi a \texttt{naiveParallel}, que utiliza apenas o OpenMP, de maneira simples e ingênua.
+    Nela, cada thread é responsável por computar uma linha da matriz e usa seu próprio ID em um comando de
+    decisão para saber quando pode começar a computar. Essa estratégia é péssima, pois a quantidade de threads necessária
+    para conseguir uma paralelização ótima é muito alta em relação a $N$. Além disso, as threads passam muito tempo sem realmente
     fazer algo, tendo uma grande taxa de ineficiência.
 
-    A segunda implementação "naiveMpi" consistiu em utilizar o MPI de modo semelhante a estratégia vitoriosa, separando
-    a matriz toda em diversos tiles e deixando cada nó computar um deles individualmente, para isso funcionar a última
-    coluna e linha devem ser passadas para os nós seguintes (direita e baixo) através de mensagens. Porém, as mensagens eram enviadas
-    com uma granularidade muito baixa, no caso, uma mensagem era enviada para cada última célula da matriz e não para o vetor
-    como um todo, isso claro, causa overhead na computação e a torna lenta por conta da troca desnecessária de mensagens.
+    A segunda implementação, \texttt{naiveMpi}, utiliza o MPI de modo semelhante à estratégia vitoriosa, separando
+    a matriz em diversos tiles e deixando cada nó computar um deles. Para isso funcionar, a última
+    linha e a última coluna de cada tile devem ser passadas para os nós seguintes (direita e baixo) por meio de mensagens.
+    Porém, as mensagens eram enviadas com uma granularidade muito baixa, uma mensagem era enviada para cada célula da borda da matriz,
+    e não para o vetor como um todo. Isso, claro, causa overhead e torna a computação lenta, por conta da troca excessiva de mensagens.
 
-    A implementação vitoriosa "parallelMpi", cuja divisão da matriz em tiles entre os processos MPI foi baseada em \cite{lauredo2014},
-    consistiu em utilizar a implementação "naiveMpi" porém mandando o vetor da linha e da coluna e uma vez só.
+    A implementação vitoriosa, \texttt{parallelMpi}, cuja divisão da matriz em tiles entre os processos MPI foi baseada em \cite{lauredo2014},
+    segue a \texttt{naiveMpi}, porém enviando o vetor da linha e o da coluna de uma vez só.
     Para o OpenMP a estratégia foi utilizar o mecanismo de tiles internamente, ou seja, uma task principal despacha tarefas que
-    são pequenas computações sequenciais de uma das partes da matriz. Dessa forma temos uma subdivisão externa de tiles entre
+    são pequenas computações sequenciais de uma das partes (tile) da matriz. Dessa forma temos uma subdivisão externa de tiles entre
     processos e uma subdivisão interna em pequenos tiles que as threads são responsáveis por computar.
-    A matriz como um todo pode ser reconstruída ao final da computação com algumas trocas de mensagem entre os programas,
-    isso não foi feito pois o foco era analisar o custo do algoritmo em si.
+    A matriz como um todo pode ser reconstruída ao final da computação com algumas trocas de mensagem entre os processos.
+    Isso não foi feito, pois o foco era analisar o custo do algoritmo em si.
 
-    Vale ressaltar que a divisão entre os processos é genérica, o formato da grade de processos, \texttt{clusterRows} $\times$ \texttt{clusterColumns},
+    Vale ressaltar que a divisão entre os processos é genérica: o formato da grade de processos, \texttt{clusterRows} $\times$ \texttt{clusterColumns},
     é passado por argumento ao programa, e o processo de rank $r$ fica com o bloco da linha $\lfloor r / \texttt{clusterColumns} \rfloor$
     e coluna $r \bmod \texttt{clusterColumns}$ da grade. Cada bloco recebe $\lfloor N / \texttt{clusterRows} \rfloor$ linhas e
     $\lfloor N / \texttt{clusterColumns} \rfloor$ colunas, e o último bloco de cada dimensão absorve o resto quando $N$ não é
@@ -127,9 +127,10 @@
 
     \subsection{Metodologia}
 
-    Os experimentos foram rodados nas máquinas dos laboratórios da UFPR (h11, h13, h15, h16), cada uma das combinações do
-    número de ranks do MPI e número de threads do OpenMP foram testadas 30 vezes. Após isso, foi realizado o cálculo das médias
-    e desvio padrão, utiliza-dos como parâmetros da análise experimental. Em seguida estão listados dados importantes que foram
+    Os experimentos foram rodados nas máquinas dos laboratórios da UFPR (h11, h13, h15 e h16). Cada combinação de
+    número de processos MPI, número de threads OpenMP e tamanho de entrada foi executada 30 vezes. Em seguida, foram calculados
+    a média e o desvio padrão de cada combinação, e todas as métricas (porcentagem sequencial, speedup e eficiência) foram
+    calculadas sobre as médias. Em seguida estão listados dados importantes que foram
     levados em conta durante a realização do experimento:
 
     {\raggedright
@@ -144,45 +145,49 @@
             \item \textbf{Processador:} Intel(R) Core(TM) i5-7500 CPU @ 3.40GHz
             \item \textbf{Núcleos:} 4 núcleos por máquina
             \item \textbf{Memória:} 7,65 GB de RAM por máquina, sem swap
-            \item \textbf{Isolamento dos núcleos:} Testes foram rodados de madrugada em outros usuários utilizando as máquinas
+            \item \textbf{Isolamento dos núcleos:} Os testes foram rodados de madrugada, sem outros usuários utilizando as máquinas
             \item \textbf{Distribuição dos processos:} 1 slot por nó, ou seja, 1 processo MPI por máquina (hostfile com h11, h13, h15 e h16)
-            \item \textbf{Pinning:} Não foi realizado, threads e processos não foram fixados em núcleos específicos.
-                                    Open MPI fixa cada processo em um único núcleo por padrão, \texttt{mpirun} chamado com
-                                    \texttt{-{}-bind-to none} para evitar isso.
+            \item \textbf{Pinning:} Threads e processos não foram fixados em núcleos específicos.
+                                    Open MPI fixa cada processo em um único núcleo por padrão, o \texttt{mpirun} foi
+                                    chamado com \texttt{-{}-bind-to none} para evitar isso.
         \end{itemize}
     }
 
     O tempo foi medido dentro dos próprios programas, com a função \texttt{clock\_gettime} (relógio \texttt{CLOCK\_MONOTONIC})
     na versão sequencial e com \texttt{MPI\_Wtime} na versão paralela. Em ambas, o tempo total vai do início do programa até a
-    liberação das sequências. A parte paralelizável corresponde a execução do algoritmo em sim, enquanto a parte sequencial
-    é considerada como a preparação para o algoritmo, como ler as entradas, montagem da grade de processos e etc.
+    liberação das sequências. A parte paralelizável corresponde à execução do algoritmo em si, enquanto a parte sequencial
+    é a preparação para o algoritmo, como a leitura das entradas e a montagem da grade de processos.
 
-    O overclock dinâmico e o \texttt{powersave} foram mantidos como estavam, pois desliga-los exige permissão de administrador
+    O overclock dinâmico e o \texttt{powersave} foram mantidos como estavam, pois desligá-los exige permissão de administrador
     nas máquinas do laboratório.
 
-    Como o algoritmo é muito utilizado para calculo de genoma, utilizados as entradas como pares de sequências aleatórias
-    de mesmo tamanho $N$, formadas por A, C, G e T. As entradas foram geradas utilizando \path{/dev/urandom}.
+    Para verificar a corretude, o resultado de todas as execuções paralelas foi comparado com o da versão
+    sequencial, para todos os tamanhos de entrada e todas as combinações de processos e threads. A versão paralela também
+    foi testada com tamanhos que não são múltiplos do tile nem do número de processos e com grades diferentes.
+
+    Como o algoritmo é muito utilizado na comparação de sequências genéticas, as entradas são pares de sequências aleatórias
+    de mesmo tamanho $N$, formadas pelos caracteres A, C, G e T. As entradas foram geradas utilizando \path{/dev/urandom}.
     Cada par é gerado uma vez só e reutilizado para o resto dos testes.
     Foram usados $N = 50$, $500$, $5000$, $10000$, $20000$, $40000$ e $50000$.
-    O limite superior do N foi definido por conta da memória total das máquinas. A matriz tem $N^2$ elementos, como foi utilizado
-    \texttt{unsigned short} (2 bytes), cerca de $2N^2$ bytes. Para $N = 50000$ isso já chega em 5 GB, deixando uma folga razoável de
-    2 GB para o SO utilizar.
+    O limite superior de $N$ foi definido pela memória das máquinas. A matriz tem cerca de $N^2$ elementos do tipo
+    \texttt{unsigned short} (2 bytes), ou seja, cerca de $2N^2$ bytes. Para $N = 50000$ isso já chega a 5 GB, deixando uma folga de
+    cerca de 2 GB para o sistema operacional.
 
     \section{Resultados} % pontos 3 - 7
 
     \subsection{Porcentagem Sequencial e Speedup Teórico}
 
     Utilizando como base a execução puramente sequencial (\texttt{sequentialBase}), o tempo sequencial do algoritmo
-    foi medido levando em conta os passos de inicialização, leitura das entradas e preparação até de fato a chamada do
-    algoritmo ocorrer, a partir deste momento, o tempo foi considerado como paralelo.
+    foi medido levando em conta os passos de inicialização, leitura das entradas e preparação, até a chamada do
+    algoritmo. A partir desse momento, o tempo foi considerado como paralelizável.
 
-    A Tabela~\ref{tab:seq-vs-par} mostra, para cada tamanho de entrada $N$, a média e o desvio padrão das 30 execuções nas
-    partes sequenciais e paralelas, respectivamente.
+    A Tabela~\ref{tab:seq-vs-par} mostra, para cada tamanho de entrada $N$, a média e o desvio padrão das 30 execuções
+    para a parte sequencial e para a parte paralelizável.
 
     \tabelaGerada{seq_vs_par.png}{Tempo sequencial $\times$ paralelizável na execução sequencial (\texttt{sequentialBase})}{tab:seq-vs-par}
 
-    A Tabela~\ref{tab:seq-vs-par} mostra que a fração sequencial cai rapidamente conforme o $N$ aumenta. Isso acontece
-    por conta da leitura das entradas que é $O(N)$, enquanto o cálculo da matriz é $O(N^2)$.
+    A Tabela~\ref{tab:seq-vs-par} mostra que a fração sequencial cai rapidamente conforme $N$ aumenta. Isso acontece
+    porque a leitura das entradas é $O(N)$, enquanto o cálculo da matriz é $O(N^2)$.
 
     Com esses dados em mão é possível aplicar a Lei de Amdahl.
     Sendo $f_s = T_{seq} / (T_{seq} + T_{par})$ a fração sequencial medida, o speedup máximo teórico com $P$ processadores é
@@ -193,24 +198,22 @@
 
     \tabelaGerada{amdahl.png}{Speedup máximo teórico (Lei de Amdahl)}{tab:amdahl}
 
-    Para $N \ge 5000$ a fração sequencial é muito pequena que a Lei de Amdahl quase não limita o speedup, com $P = 16$,
-    o limite teórico já fica entre 12,3 ($N = 5000$) e 15,7 ($N = 50000$).
-    Já para $N = 50$ e $N = 500$, a leitura das entradas ainda é dominante, ou seja, a parte sequencial ainda possui bastante
-    impacto, dessa forma, o speedup acaba sendo limitado em 1,08 e 1,98.
+    Para $N \ge 5000$, a fração sequencial é tão pequena que a Lei de Amdahl quase não limita o speedup. Com $P = 16$,
+    o limite teórico fica entre 12,3 ($N = 5000$) e 15,7 ($N = 50000$).
+    Já para $N = 50$ e $N = 500$, a leitura das entradas ainda é dominante, ou seja, a parte sequencial ainda tem bastante
+    impacto. Dessa forma, o speedup fica limitado a 1,08 e 1,98, respectivamente.
 
-    \subsection{SpeedUp e Eficiência}
+    \subsection{Speedup e Eficiência}
 
     Foram testados 1 e 4 processos MPI, isto é, uma única máquina ou todas as 4 máquinas disponíveis, cada uma com um
     único processo, usando as grades $1 \times 1$ e $2 \times 2$. Para o número de threads por processo foram usados 1, 2 e 4,
     que vão até o número de núcleos físicos de cada máquina, e também 8 e 16. Como o i5-7500 não possui Simultaneous Multi-threading,
     as execuções com 8 e 16 threads por processo colocam mais threads do que núcleos no nó.
 
-    Como a versão final combina MPI e OpenMP, $P$ é o número total de trabalhadores (processos $\times$ threads). As combinações
+    Como a versão final combina MPI e OpenMP, $P$ é o número total de \textit{workers} (processos $\times$ threads). As combinações
     usadas em cada coluna das tabelas de speedup e eficiência são: $P=1$ (1 processo $\times$ 1 thread), $P=2$ (1 $\times$ 2),
     $P=4$ (1 $\times$ 4), $P=8$ (4 $\times$ 2) e $P=16$ (4 $\times$ 4), ou seja, primeiro são ocupados os núcleos de uma
     máquina e depois as 4 máquinas.
-
-    A seguir está a tabela com os resultados de speedup e eficiência dos testes, para o algoritmo vitorioso.
 
     As Tabelas~\ref{tab:tempo-1proc} e~\ref{tab:tempo-4proc} trazem o tempo total de execução para cada combinação de
     processos MPI e threads OpenMP, com o tempo da versão sequencial na primeira coluna usado como referência.
@@ -236,22 +239,26 @@
     Usando uma única máquina, o speedup aumenta conforme mais threads são usadas. Com 4 threads ele fica entre 2,6 e 3,2
     para $N \ge 5000$, o que corresponde a uma eficiência entre 0,65 e 0,81. Esses valores ficam abaixo do limite da Lei
     de Amdahl, que nesses casos é próximo de 4. Isso acontece porque a lei só considera a parte sequencial do programa, que
-    aqui é muito pequena, sem tomar em conta os custos que a própria paralelização traz, como distribuir as tarefas entre
-    as threads, custos de inicialização, divisão da memória e etc.
+    aqui é muito pequena, sem levar em conta os custos que a própria paralelização traz, como distribuir as tarefas entre
+    as threads, os custos de inicialização e a divisão da memória entre os núcleos.
 
     A Figura~\ref{fig:speedup-threads} mostra como o speedup muda com o número de threads quando o programa roda em uma
     única máquina. Para $N \ge 5000$ as curvas sobem bastante de 1 para 4 threads, que é o número de núcleos da máquina.
     Depois disso elas crescem bem menos e de forma irregular, já que, sem SMT, as threads não estão mais sendo de fato paralelizadas.
 
-    Para as entradas pequenas o comportamento é diferente. Com $N = 50$ o speedup fica abaixo de 1 a partir de 4 threads, e com
-    $N = 500$ ele cai depois de 2 threads. Nesses casos há muito pouco trabalho, então os o custos de criar e coordenar as threads supera
+    A Figura~\ref{fig:speedup-threads} mostra os valores da Tabela~\ref{tab:speedup} em forma de gráfico, com uma curva para
+    cada tamanho de entrada. Para $N \ge 5000$, as curvas sobem bastante de $P = 1$ até $P = 4$, ou seja, enquanto as threads
+    ocupam os 4 núcleos de uma única máquina. Em $P = 8$ todas elas caem, e em $P = 16$ voltam a subir.
+
+    Para as entradas pequenas, o comportamento é diferente. Com $N = 50$, o speedup fica abaixo de 1 a partir de 4 threads, e com
+    $N = 500$ ele cai depois de 2 threads. Nesses casos há muito pouco trabalho, então os custos de criar e coordenar as threads superam
     o ganho. O gráfico também mostra que, com 1 thread, as curvas de $N = 40000$ e $N = 50000$ começam abaixo de 1,
     o que reflete o custo maior da versão em tiles para matrizes grandes, comentado no início desta seção.
-    Por isso, mesmo com 16 threads, os maiores tamanhos chegam a speedups menores (2,81 em $N = 50000$) do que os tamanhos
-    médios (3,88 em $N = 20000$). Possivelmente, aumentando a dimensão dos tiles processados, as maiores entradas poderiam
-    se beneficiar mais do processamento e ter um desempenho melhor do que as entradas de tamanho médio.
+    Por isso, com uma única máquina, os maiores tamanhos chegam a speedups menores (2,61 em $N = 50000$ com $P = 4$) do que os
+    tamanhos médios (3,18 em $N = 20000$). Possivelmente, aumentando a dimensão dos tiles, as maiores entradas poderiam
+    ter um desempenho melhor.
 
-    \graficoGerado{parallelMpi_speedup_vs_threads.png}{\texttt{parallelMpi}, speedup em relação ao número de threads com 1 processo MPI}{fig:speedup-threads}
+    \graficoGerado{parallelMpi_speedup_vs_threads.png}{\texttt{parallelMpi}, speedup para cada número de \textit{workers} $P$}{fig:speedup-threads}
 
     Ao usar as 4 máquinas, o ganho é menor do que se esperaria. Com o mesmo número de threads por processo, 4 processos
     deixam o programa apenas cerca de 1,65 vez mais rápido que 1 processo, e não 4 vezes. O motivo está na forma como os processos
@@ -268,10 +275,11 @@
 
     Em resumo, a eficiência cai conforme $P$ aumenta, tendo sua maior queda quando ocorre a passagem de uma para quatro máquinas.
     Por outro lado, com 4 processos a eficiência melhora conforme $N$ cresce, porque o custo fixo da comunicação passa a
-    pesar menos em relação ao grande cálculo realizado, levando ao indicativo de que a paralelização deve possuir escalabilidade fraca.
+    pesar menos em relação ao cálculo. Esse comportamento é típico de algoritmos com escalabilidade fraca, o que é analisado na
+    Seção~\ref{sec:analise}.
 
     \FloatBarrier
-    \section{Análise e comparação} % pontos 8 e 9
+    \section{Análise e comparação} \label{sec:analise} % pontos 8 e 9
 
     Analisando as tabelas de Tabelas~\ref{tab:speedup} e~\ref{tab:eficiencia}, é possível notar que o algoritmo não possui
     escalabilidade forte, pois com $N$ fixo o aumento de \textit{workers} não aumenta eficiência.
@@ -282,25 +290,27 @@
 
     \tabelaGerada{weak_scaling.png}{\texttt{parallelMpi}, escalabilidade fraca}{tab:fraca}
 
-    \paragraph{Escalabilidade.} A escalabilidade fraca não foi alcançada. Na Tabela~\ref{tab:fraca}, a eficiência cai para
-    0,83 e 0,69 com 2 e 4 threads em uma máquina e para 0,28 e 0,24 com as 4 máquinas. A queda com as 4 máquinas tem a mesma
-    causa vista na Seção~\ref{sec:discussao}.
+    \paragraph{Escalabilidade.} Na implementação medida, a escalabilidade fraca não foi alcançada.
+    Na Tabela~\ref{tab:fraca}, a eficiência cai para 0,83 e 0,69 com 2 e 4 threads em uma máquina e para 0,28 e 0,24 com
+    as 4 máquinas. A queda com as 4 máquinas tem a mesma causa vista na Seção~\ref{sec:discussao}.
     Conclui-se que o algoritmo escala razoavelmente bem dentro de uma máquina só, mas não para várias máquinas da forma como
     foi implementado. Para melhorar isso, seria preciso dividir a matriz em mais blocos do que processos ou achar um equilíbrio
     enviando as bordas aos poucos durante o cálculo, para que todos os processos pudessem trabalhar ao mesmo tempo.
 
     \paragraph{Comparação com a versão sequencial.} A Figura~\ref{fig:melhor-tempo} compara o tempo da versão sequencial com
-    o melhor tempo obtido pelo \texttt{parallelMpi} em cada tamanho, considerando todas as combinações de processos e threads testadas.
+    o melhor tempo obtido pelo \texttt{parallelMpi} em cada tamanho, considerando as mesmas configurações da Tabela~\ref{tab:speedup}.
     Ao lado de cada ponto está a configuração que obteve esse tempo, no formato processos $\times$ threads.
 
     \graficoGerado{comparison_best_time.png}{Melhor tempo do \texttt{parallelMpi} em comparação com a versão sequencial}{fig:melhor-tempo}
 
     \paragraph{Coerência dos resultados.} De forma geral, os resultados fazem sentido. O speedup cresce com o número de
-    threads em uma máquina, o tempo com 4 processos bate com a explicação das 3 etapas, e todo os testes paralelos tiveram
+    threads em uma máquina, o tempo com 4 processos bate com a explicação das 3 etapas, e todos os testes paralelos tiveram
     o mesmo resultado final que o sequencial.
 
     \paragraph{Desvio padrão.} Nos maiores tamanhos, o desvio padrão ficou em geral abaixo de 2\% da média. Isso mostra que,
     mesmo com o turbo e o modo \texttt{powersave} ligados, as medições foram estáveis o bastante para comparar as configurações.
+    O desvio é maior para entradas pequenas, em que poucas execuções mais lentas pesam muito na média, nas execuções com 4 processos
+    e entradas pequenas, em que a rede acrescenta variação, e nas execuções com mais threads do que núcleos.
 
     \begin{thebibliography}{9}
         \bibitem{lauredo2014}
